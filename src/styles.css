@@ -1,0 +1,399 @@
+@import '@angular/cdk/overlay-prebuilt.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --credi-paper: #F8F9FA;
+    --credi-surface: #FFFFFF;
+    --credi-ink: #111827;
+    --credi-slate: #4B5563;
+    --credi-muted: #6B7280;
+    --credi-border: #E5E7EB;
+    --credi-emerald: #116A4B;
+    --credi-emerald-hover: #0D533A;
+    --credi-emerald-soft: #ECFDF5;
+    --credi-grace-bg: #FEFCE8;
+    --credi-grace-text: #B45309;
+    --credi-danger: #B91C1C;
+    --credi-comp-blue: #2563EB;
+  }
+
+  html {
+    scroll-padding-bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  @media (min-width: 1024px) {
+    html {
+      scroll-padding-bottom: 1.5rem;
+    }
+  }
+
+  html,
+  body {
+    background-color: var(--credi-paper);
+    color: var(--credi-ink);
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  body {
+    overflow-wrap: break-word;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  :where(a, code) {
+    overflow-wrap: anywhere;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--credi-emerald);
+    outline-offset: 2px;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: max(1rem, 1em);
+  }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background-color: rgba(17, 24, 39, 0.52);
+    backdrop-filter: blur(2px);
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+@layer components {
+  .credi-card {
+    background-color: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 12px;
+    min-inline-size: 0;
+  }
+
+  .credi-input {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.625rem 0.875rem;
+    font-size: max(1rem, 1em);
+    line-height: 1.4;
+    color: #111827;
+    background-color: #FFFFFF;
+    border: 1px solid #D1D5DB;
+    border-radius: 10px;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .credi-input::placeholder {
+    color: #9CA3AF;
+  }
+
+  .credi-input:focus {
+    outline: none;
+    border-color: #116A4B;
+    box-shadow: 0 0 0 3px rgba(17, 106, 75, 0.14);
+  }
+
+  .credi-input:disabled,
+  .credi-input[readonly] {
+    background-color: #F3F4F6;
+    color: #6B7280;
+    cursor: not-allowed;
+  }
+
+  .credi-input.field-invalid,
+  .credi-input:user-invalid,
+  .credi-input-group.field-invalid,
+  .credi-input-group:has(:user-invalid) {
+    border-color: var(--credi-danger);
+    background-color: #FEF2F2;
+  }
+
+  .credi-input.field-invalid:focus,
+  .credi-input:user-invalid:focus,
+  .credi-input-group.field-invalid:focus-within,
+  .credi-input-group:has(:user-invalid):focus-within {
+    border-color: var(--credi-danger);
+    box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.14);
+  }
+
+  .credi-input-group {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 0.875rem;
+    background-color: #FFFFFF;
+    border: 1px solid #D1D5DB;
+    border-radius: 10px;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .credi-input-group:focus-within {
+    border-color: #116A4B;
+    box-shadow: 0 0 0 3px rgba(17, 106, 75, 0.14);
+  }
+
+  .credi-input-group:has(:focus-visible) {
+    outline: 2px solid var(--credi-emerald);
+    outline-offset: 2px;
+  }
+
+  .credi-input-group-control {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    padding: 0.5625rem 0;
+    font-size: max(1rem, 1em);
+    line-height: 1.4;
+    color: #111827;
+  }
+
+  .credi-input-group-control::placeholder {
+    color: #9CA3AF;
+  }
+
+  .credi-input-group-control:focus {
+    outline: none;
+  }
+
+  .credi-input-group-control:focus-visible {
+    outline: 2px solid var(--credi-emerald);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  .credi-input-group-control:disabled,
+  .credi-input-group-control[readonly] {
+    color: #6B7280;
+    cursor: not-allowed;
+  }
+
+  .credi-input-group-addon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #6B7280;
+    font-weight: 600;
+  }
+
+  .credi-input-group-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin-inline-end: -0.5rem;
+    border-radius: 8px;
+    color: #4B5563;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  .credi-input-group-btn:hover {
+    background-color: #F3F4F6;
+    color: #111827;
+  }
+
+  .credi-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.625rem 1.25rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: #FFFFFF;
+    background-color: #116A4B;
+    border: 1px solid #116A4B;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+
+  .credi-btn-primary:hover:not(:disabled) {
+    background-color: #0D533A;
+    border-color: #0D533A;
+  }
+
+  .credi-btn-primary:active:not(:disabled) {
+    background-color: #09412D;
+    border-color: #09412D;
+  }
+
+  .credi-btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .credi-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #111827;
+    background-color: #FFFFFF;
+    border: 1px solid #D1D5DB;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+
+  .credi-btn-secondary:hover:not(:disabled) {
+    background-color: #F9FAFB;
+    border-color: #9CA3AF;
+  }
+
+  .credi-btn-secondary:active:not(:disabled) {
+    background-color: #F3F4F6;
+    border-color: #6B7280;
+  }
+
+  .credi-btn-secondary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  dialog.credi-dialog {
+    padding: 0;
+    margin: auto;
+    width: calc(100vw - 1.5rem);
+    max-width: 34rem;
+    max-height: min(88dvh, calc(100dvh - 1.5rem));
+    border: 1px solid #E5E7EB;
+    border-radius: 16px;
+    background-color: #FFFFFF;
+    color: #111827;
+    box-shadow: 0 24px 48px rgba(17, 24, 39, 0.22);
+    overflow: hidden;
+  }
+
+  dialog.credi-dialog.credi-dialog-lg {
+    max-width: 44rem;
+  }
+
+  dialog.credi-dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .credi-product-list {
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .credi-product-card-layout {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-inline-size: 0;
+  }
+
+  @container (min-width: 540px) {
+    .credi-product-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .credi-table-scroll {
+    overflow-x: auto;
+    max-width: 100%;
+    border-radius: 12px;
+  }
+}
+
+.safe-pb {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 1024px) {
+  .safe-pb {
+    padding-bottom: 2rem;
+  }
+}
+
+.cdk-overlay-pane.credi-help-pane {
+  max-width: calc(100vw - 24px);
+}
+
+@media (pointer: coarse) {
+  .credi-input-group-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media print {
+  dialog.credi-dialog {
+    max-width: 100%;
+    max-height: none;
+    border: 0;
+    box-shadow: none;
+  }
+
+  dialog.credi-dialog::backdrop {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

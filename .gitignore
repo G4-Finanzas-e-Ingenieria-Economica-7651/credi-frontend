@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.angular/
+coverage/
+*.log
+.env
+.env.*
+.vscode/
+.DS_Store
+Thumbs.db

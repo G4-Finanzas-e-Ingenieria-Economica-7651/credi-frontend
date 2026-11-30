@@ -1,0 +1,348 @@
+/**
+ * Unit test suite for CatalogPageComponent (Screen 4 Catalogo).
+ * Verifies debounced and explicit stock photo search for azucar rubia, stock image selection binding, and validation.
+ */
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { of, throwError } from 'rxjs';
+import { StoreCatalogApiService } from '../../../core/api/store-catalog-api.service';
+import { AuthService } from '../../../core/auth/auth.service';
+import {
+  ProductItem,
+  StockImageSuggestion,
+  UserProfile,
+} from '../../../core/models/domain.models';
+import { DEFAULT_PRODUCT_IMAGE_URL } from '../../../core/utils/format.util';
+import { CatalogPageComponent } from './catalog-page.component';
+
+describe('CatalogPageComponent', () => {
+  let fixture: ComponentFixture<CatalogPageComponent>;
+  let component: CatalogPageComponent;
+  let catalogApiSpy: jasmine.SpyObj<StoreCatalogApiService>;
+
+  const azucarStock: StockImageSuggestion[] = [
+    {
+      id: 'azucar-rubia',
+      label: 'Azucar rubia 1 kg',
+      category: 'Abarrotes',
+      imageUrl: '/assets/products/azucar-rubia.jpg',
+      source: 'https://world.openfoodfacts.org/product/7751160000425',
+    },
+    {
+      id: 'arroz-superior',
+      label: 'Arroz superior 5 kg',
+      category: 'Abarrotes',
+      imageUrl: '/assets/products/arroz-superior.jpg',
+      source: 'https://commons.wikimedia.org',
+    },
+  ];
+
+  const existingProduct: ProductItem = {
+    id: 'prod-1',
+    storeId: 'store-3',
+    code: 'ABA-001',
+    description: 'Arroz superior 5 kg',
+    brand: 'Costeno',
+    provider: 'Molino Norte',
+    category: 'Abarrotes',
+    unitOfMeasure: 'Bolsa',
+    imageUrl: '/assets/products/arroz-superior.jpg',
+    cashPrice: 21.5,
+    creditPrice: 23.0,
+    allowsSinglePayment: true,
+    allowsInstallments: true,
+    status: 'ACTIVO',
+  };
+
+  const userProfile: UserProfile = {
+    id: 'u-store',
+    role: 'ADMIN_NEGOCIO',
+    storeId: 'store-3',
+    storeName: 'Bodega Don Jose',
+    clientId: null,
+    clientCode: null,
+    email: 'tienda@credi.pe',
+    fullName: 'Don Jose',
+  };
+
+  beforeEach(async () => {
+    catalogApiSpy = jasmine.createSpyObj<StoreCatalogApiService>('StoreCatalogApiService', [
+      'listProducts',
+      'searchStockImages',
+      'createProduct',
+      'updateProduct',
+      'updateProductStatus',
+      'uploadProductImage',
+    ]);
+    catalogApiSpy.listProducts.and.returnValue(of([existingProduct]));
+    catalogApiSpy.searchStockImages.and.returnValue(of(azucarStock));
+    catalogApiSpy.createProduct.and.returnValue(
+      of({
+        ...existingProduct,
+        id: 'prod-new',
+        code: 'ABA-004',
+        description: 'Azucar rubia 1 kg',
+        imageUrl: '/assets/products/azucar-rubia.jpg',
+      }),
+    );
+    catalogApiSpy.updateProduct.and.returnValue(of(existingProduct));
+    catalogApiSpy.updateProductStatus.and.returnValue(
+      of({ ...existingProduct, status: 'BAJA' }),
+    );
+    catalogApiSpy.uploadProductImage.and.returnValue(of(existingProduct));
+
+    await TestBed.configureTestingModule({
+      imports: [CatalogPageComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: StoreCatalogApiService, useValue: catalogApiSpy },
+        {
+          provide: AuthService,
+          useValue: {
+            user: signal<UserProfile | null>(userProfile).asReadonly(),
+            role: signal<'ADMIN_NEGOCIO' | null>('ADMIN_NEGOCIO').asReadonly(),
+          },
+        },
+      ],
+    }).compileComponents();
+  });
+
+  afterEach(() => {
+    fixture?.destroy();
+  });
+
+  describe('GoodPathTests', () => {
+    it('should search stock photos for azucar rubia, bind imageUrl on click, and submit product cleanly', fakeAsync(() => {
+      // Arrange
+      fixture = TestBed.createComponent(CatalogPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+
+      const descInput = fixture.nativeElement.querySelector(
+        '[data-testid="catalog-description-input"]',
+      ) as HTMLInputElement;
+
+      // Act
+      descInput.value = 'azucar rubia';
+      descInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      tick(260);
+      fixture.detectChanges();
+
+      const optionBtn = fixture.nativeElement.querySelector(
+        '[data-testid="catalog-stock-option-0"]',
+      ) as HTMLButtonElement;
+      optionBtn.click();
+      fixture.detectChanges();
+
+      const previewImg = fixture.nativeElement.querySelector(
+        '[data-testid="catalog-image-preview"]',
+      ) as HTMLImageElement;
+
+      component.productForm.patchValue({
+        code: 'aba-004',
+        brand: 'Cartavio',
+        cashPrice: 4.0,
+        creditPrice: 4.5,
+        allowsSinglePayment: true,
+        allowsInstallments: false,
+      });
+      component.submitProduct();
+      fixture.detectChanges();
+
+      // Assert
+      expect(catalogApiSpy.searchStockImages).toHaveBeenCalledWith('azucar rubia', 6);
+      expect(optionBtn).not.toBeNull();
+      expect(previewImg.getAttribute('src')).toBe('/assets/products/azucar-rubia.jpg');
+      expect(catalogApiSpy.createProduct).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          code: 'ABA-004',
+          description: 'azucar rubia',
+          imageUrl: '/assets/products/azucar-rubia.jpg',
+        }),
+      );
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="catalog-form-success"]')?.textContent,
+      ).toContain('ABA-004');
+    }));
+
+    it('should support explicit stock search button, product edit, and status toggle', () => {
+      // Arrange
+      fixture = TestBed.createComponent(CatalogPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+
+      const editBtn = fixture.nativeElement.querySelector(
+        '[data-testid="catalog-edit-btn-ABA-001"]',
+      ) as HTMLButtonElement;
+      const toggleBtn = fixture.nativeElement.querySelector(
+        '[data-testid="catalog-toggle-status-btn-ABA-001"]',
+      ) as HTMLButtonElement;
+      const stockBtn = fixture.nativeElement.querySelector(
+        '[data-testid="catalog-stock-search-btn"]',
+      ) as HTMLButtonElement;
+
+      // Act
+      editBtn.click();
+      fixture.detectChanges();
+      stockBtn.click();
+      fixture.detectChanges();
+      component.submitProduct();
+      toggleBtn.click();
+      fixture.detectChanges();
+
+      // Assert
+      expect(catalogApiSpy.searchStockImages).toHaveBeenCalledWith('Arroz superior 5 kg', 6);
+      expect(catalogApiSpy.updateProduct).toHaveBeenCalledWith('prod-1', jasmine.any(Object));
+      expect(catalogApiSpy.updateProductStatus).toHaveBeenCalledWith('prod-1', 'BAJA');
+    });
+
+    it('should upload valid PNG image file on product submission and clear filters cleanly', () => {
+      // Arrange
+      fixture = TestBed.createComponent(CatalogPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      const validPng = new File(['png-bytes'], 'azucar.png', { type: 'image/png' });
+      const fileEvent = { target: { files: [validPng], value: 'azucar.png' } } as unknown as Event;
+
+      // Act
+      component.onFileSelected(fileEvent);
+      component.productForm.patchValue({
+        code: 'ABA-020',
+        description: 'Azucar blanca',
+        brand: 'Paramonga',
+        cashPrice: 4.0,
+        creditPrice: 4.5,
+      });
+      component.submitProduct();
+      component.searchTerm.set('inexistente');
+      component.clearFilters();
+
+      // Assert
+      expect(catalogApiSpy.createProduct).toHaveBeenCalled();
+      expect(catalogApiSpy.uploadProductImage).toHaveBeenCalledWith('prod-new', validPng);
+      expect(component.searchTerm()).toBe('');
+      expect(component.selectedCategory()).toBe('Todos');
+    });
+  });
+
+  describe('BadPathTests', () => {
+    it('should enforce credit >= cash, required modality, and valid JPG/PNG file size', () => {
+      // Arrange
+      fixture = TestBed.createComponent(CatalogPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      const badFile = new File(['gif'], 'anim.gif', { type: 'image/gif' });
+      const badEvent = { target: { files: [badFile], value: 'anim.gif' } } as unknown as Event;
+      const hugeFile = new File([new Uint8Array(2 * 1024 * 1024 + 10)], 'huge.png', { type: 'image/png' });
+      const hugeEvent = { target: { files: [hugeFile], value: 'huge.png' } } as unknown as Event;
+
+      // Act
+      component.submitProduct();
+      const invalidFormErr = component.formError();
+
+      component.productForm.patchValue({
+        code: 'ABA-009',
+        description: 'Aceite',
+        brand: 'Primor',
+        cashPrice: 12,
+        creditPrice: 10,
+      });
+      component.submitProduct();
+      const priceErr = component.formError();
+
+      component.productForm.patchValue({
+        creditPrice: 13,
+        allowsSinglePayment: false,
+        allowsInstallments: false,
+      });
+      component.submitProduct();
+      const modalityErr = component.formError();
+
+      component.onFileSelected(badEvent);
+      const mimeErr = component.formError();
+
+      component.onFileSelected(hugeEvent);
+      const sizeErr = component.formError();
+
+      // Assert
+      expect(invalidFormErr).toContain('Completa todos los campos');
+      expect(priceErr).toContain('mayor o igual al precio al contado');
+      expect(modalityErr).toContain('al menos una modalidad');
+      expect(mimeErr).toContain('JPG o PNG');
+      expect(sizeErr).toContain('2 MB');
+      expect(catalogApiSpy.createProduct).not.toHaveBeenCalled();
+    });
+
+    it('should render error UI state when initial product list fails to load', () => {
+      // Arrange
+      catalogApiSpy.listProducts.and.returnValue(
+        throwError(() => new Error('Backend down')),
+      );
+      fixture = TestBed.createComponent(CatalogPageComponent);
+      component = fixture.componentInstance;
+
+      // Act
+      fixture.detectChanges();
+
+      // Assert
+      expect(component.listState()).toBe('error');
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="catalog-list-error"]'),
+      ).not.toBeNull();
+    });
+  });
+
+  describe('NeutralPathTests', () => {
+    it('should reset form on cancelEdit, fallback broken images once, and format modality labels', () => {
+      // Arrange
+      fixture = TestBed.createComponent(CatalogPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      const img = document.createElement('img');
+
+      // Act
+      component.editProduct(existingProduct);
+      component.cancelEdit();
+      component.onProductImageError({ target: img } as unknown as Event);
+      const cuotasLabel = component.modalityLabel({
+        ...existingProduct,
+        allowsSinglePayment: false,
+        allowsInstallments: true,
+      });
+      const singleLabel = component.modalityLabel({
+        ...existingProduct,
+        allowsSinglePayment: true,
+        allowsInstallments: false,
+      });
+
+      // Assert
+      expect(component.editingProductId()).toBeNull();
+      expect(component.selectedStockImageUrl()).toBeNull();
+      expect(img.getAttribute('src')).toBe(DEFAULT_PRODUCT_IMAGE_URL);
+      expect(cuotasLabel).toBe('Solo en cuotas');
+      expect(singleLabel).toBe('Solo fin de mes');
+    });
+
+    it('should omit duplicate Litros from UNITS and normalize Litros -> Litro when editing (B-09)', () => {
+      // Arrange
+      fixture = TestBed.createComponent(CatalogPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+
+      // Act
+      component.editProduct({ ...existingProduct, unitOfMeasure: 'Litros' });
+      fixture.detectChanges();
+
+      // Assert
+      expect(component.units).not.toContain('Litros');
+      expect(component.units).toContain('Litro');
+      expect(component.productForm.controls.unitOfMeasure.value).toBe('Litro');
+    });
+  });
+});

@@ -1,0 +1,96 @@
+{
+  "id": "/",
+  "name": "Credi - Finanzas de barrio",
+  "short_name": "Credi",
+  "description": "Sistema de credito vecinal, catalogo, punto de venta y cobranza para bodegas de barrio en Peru.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "es-PE",
+  "background_color": "#F8F9FA",
+  "theme_color": "#116A4B",
+  "icons": [
+    {
+      "src": "/assets/icons/credi-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icons/credi-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/assets/icons/credi-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icons/credi-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Punto de venta fiado",
+      "short_name": "Vender",
+      "description": "Registrar una compra a credito para un cliente.",
+      "url": "/store/pos",
+      "icons": [
+        {
+          "src": "/assets/icons/credi-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Cobranza en tienda",
+      "short_name": "Cobrar",
+      "description": "Consultar listas vencidas y registrar pagos.",
+      "url": "/store/collections",
+      "icons": [
+        {
+          "src": "/assets/icons/credi-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Mi cuenta de credito",
+      "short_name": "Mi cuenta",
+      "description": "Revisar linea disponible, compras y pagos.",
+      "url": "/client/account",
+      "icons": [
+        {
+          "src": "/assets/icons/credi-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/assets/screenshots/credi-desktop.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Panel de gestion Credi en escritorio"
+    },
+    {
+      "src": "/assets/screenshots/credi-mobile.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Vista movil de Credi para bodegas y clientes"
+    }
+  ]
+}
