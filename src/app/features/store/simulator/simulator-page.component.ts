@@ -17,7 +17,10 @@ import {
   RateType,
 } from '../../../core/models/domain.models';
 import { OfflineConnectivityService } from '../../../core/offline/offline-connectivity.service';
-import { simulateOfflineFinancialPlan } from '../../../core/offline/offline-financial.util';
+import {
+  calculateCashFlowTcea,
+  simulateOfflineFinancialPlan,
+} from '../../../core/offline/offline-financial.util';
 import {
   computePreviewRates,
   extractErrorMessage,
@@ -380,6 +383,15 @@ const DAYS_1_TO_30 = Array.from({ length: 30 }, (_, index) => index + 1);
                       class="text-sm font-extrabold text-ink tabular-nums mt-0.5"
                     >
                       {{ formatRate(res.tem, 7) }}
+                    </p>
+                  </div>
+                  <div class="rounded-[10px] border border-border bg-paper p-3">
+                    <p class="text-[11px] font-medium text-muted">TCEA</p>
+                    <p
+                      data-testid="simulator-tcea"
+                      class="text-sm font-extrabold text-ink tabular-nums mt-0.5"
+                    >
+                      {{ formatRate(tceaOf(res), 7) }}
                     </p>
                   </div>
                   <div class="rounded-[10px] border border-border bg-paper p-3">
@@ -1060,6 +1072,23 @@ export class SimulatorPageComponent implements OnInit {
    */
   public currencySymbol(): string {
     return this.activeCurrency() === 'USD' ? 'US$' : 'S/';
+  }
+
+  /**
+   * Resolves the TCEA: backend value when present, otherwise dated cash-flow IRR (base 360).
+   *
+   * @param sim Active simulation response.
+   * @returns TCEA as decimal fraction.
+   */
+  public tceaOf(sim: InstallmentSimulationResponse): number {
+    if (typeof sim.tcea === 'number' && Number.isFinite(sim.tcea) && sim.tcea >= 0) {
+      return sim.tcea;
+    }
+    return calculateCashFlowTcea(
+      Number(this.amount()),
+      this.purchaseDateTime().slice(0, 10),
+      sim.schedule,
+    );
   }
 
   /**

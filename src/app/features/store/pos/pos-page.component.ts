@@ -22,6 +22,7 @@ import {
 } from '../../../core/models/domain.models';
 import { OfflineConnectivityService } from '../../../core/offline/offline-connectivity.service';
 import {
+  calculateCashFlowTcea,
   calculateSinglePaymentPreview,
   simulateOfflineFinancialPlan,
 } from '../../../core/offline/offline-financial.util';
@@ -1893,16 +1894,20 @@ export class PosPageComponent implements OnInit {
   }
 
   /**
-   * Computes annual effective TCEA from the simulation TEM (no extra fees or insurance in Credi).
+   * Resolves the TCEA (no extra fees or insurance in Credi): uses the backend value when present,
+   * otherwise solves the dated cash-flow IRR (base 360, real days) from the cart total and schedule.
    *
    * @param sim Active installment simulation output.
    * @returns Annual effective rate as decimal fraction.
    */
   public effectiveTceaDecimal(sim: InstallmentSimulationResponse): number {
-    if (!Number.isFinite(sim.tem) || sim.tem <= 0) {
-      return this.selectedClient()?.compAnnualEffectiveRateDecimal ?? 0;
+    if (typeof sim.tcea === 'number' && Number.isFinite(sim.tcea) && sim.tcea >= 0) {
+      return sim.tcea;
     }
-    return Math.pow(1 + sim.tem, 12) - 1;
+    const purchaseDate = (
+      this.draftPurchaseDateTime() || this.operationalClock.nowLocalInputValue()
+    ).slice(0, 10);
+    return calculateCashFlowTcea(this.cartTotal(), purchaseDate, sim.schedule);
   }
 
   /**

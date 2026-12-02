@@ -887,6 +887,7 @@ describe('PosPageComponent', () => {
           ...simPreview,
           graceDays: 16,
           tem: 0.014245748,
+          tcea: 0.2676919009,
           capitalizedPrincipal: 9.57,
           constantInstallment: 3.28,
           totalPayable: 9.84,
@@ -929,7 +930,7 @@ describe('PosPageComponent', () => {
       expect(auditBlock.textContent).toContain('05/11/2026');
       expect(auditBlock.textContent).toContain('S/ 9.57');
       expect(temText).toContain('1.4245748 %');
-      expect(tceaText).toContain('18.4999995 %');
+      expect(tceaText).toContain('26.7691901 %');
       expect(scheduleToggle.textContent).toContain('Ver cronograma (3 cuotas)');
       expect(scheduleTable.textContent).toContain('Cuota 3');
       expect(scheduleTable.textContent).toContain('S/ 0.00');

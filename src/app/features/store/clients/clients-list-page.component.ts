@@ -156,6 +156,19 @@ import { UiStateComponent } from '../../../shared/components/ui-state/ui-state.c
                 </div>
               </div>
 
+              <p
+                [attr.data-testid]="'client-due-today-' + client.clientCode"
+                class="inline-flex max-w-full self-start rounded-full px-2.5 py-1 text-xs font-bold tabular-nums"
+                [class.bg-grace-bg]="(client.totalDueToday ?? 0) > 0 && client.healthStatus !== 'BLOQUEADO'"
+                [class.text-grace-text]="(client.totalDueToday ?? 0) > 0 && client.healthStatus !== 'BLOQUEADO'"
+                [class.bg-danger-bg]="(client.totalDueToday ?? 0) > 0 && client.healthStatus === 'BLOQUEADO'"
+                [class.text-danger]="(client.totalDueToday ?? 0) > 0 && client.healthStatus === 'BLOQUEADO'"
+                [class.bg-gray-100]="(client.totalDueToday ?? 0) <= 0"
+                [class.text-slate]="(client.totalDueToday ?? 0) <= 0"
+              >
+                Exigible hoy: {{ formatMoney(client.totalDueToday ?? 0, client.currency) }}
+              </p>
+
               <p class="text-xs text-muted tabular-nums">
                 TEA {{ formatRate(client.compAnnualEffectiveRateDecimal) }} · Corte día {{ client.cutoffDay }} · Pago día {{ padDay(client.paymentDay) }} · Máx. {{ client.maxInstallments }} cuotas
               </p>

@@ -91,7 +91,7 @@ const ROLE_NAV_ENTRIES: Record<UserRole, NavEntry[]> = {
       <!-- Desktop fixed left sidebar (>=1024px) -->
       <aside
         aria-label="Navegacion principal"
-        class="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:w-[248px] bg-white border-r border-border z-30"
+        class="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:w-[248px] bg-white border-r border-border z-30 print:hidden"
       >
         <div class="p-5 border-b border-border">
           <div class="flex items-center gap-3">
@@ -154,7 +154,7 @@ const ROLE_NAV_ENTRIES: Record<UserRole, NavEntry[]> = {
       </aside>
 
       <!-- Mobile & Tablet top header (<1024px) -->
-      <header class="lg:hidden sticky top-0 z-20 bg-white border-b border-border">
+      <header class="lg:hidden sticky top-0 z-20 bg-white border-b border-border print:hidden">
         <div class="px-4 py-2.5 flex items-center justify-between gap-3">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="w-9 h-9 rounded-[9px] bg-emerald text-white font-extrabold text-base flex items-center justify-center shrink-0">
@@ -220,9 +220,9 @@ const ROLE_NAV_ENTRIES: Record<UserRole, NavEntry[]> = {
       </header>
 
       <!-- Main content container -->
-      <div class="lg:pl-[248px] min-h-dvh safe-pb">
+      <div class="lg:pl-[248px] min-h-dvh safe-pb print:pl-0 print:pb-0">
         <!-- Responsive account utility strip & offline/sync banner -->
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
             @if (connectivity.isOffline()) {
               <div
@@ -301,7 +301,7 @@ const ROLE_NAV_ENTRIES: Record<UserRole, NavEntry[]> = {
       <nav
         aria-label="Navegacion inferior movil"
         style="padding-bottom: env(safe-area-inset-bottom, 0px);"
-        class="sm:hidden fixed inset-x-0 bottom-0 z-30 bg-white border-t border-border"
+        class="sm:hidden fixed inset-x-0 bottom-0 z-30 bg-white border-t border-border print:hidden"
       >
         <div
           class="grid"

@@ -290,6 +290,29 @@ describe('CollectionsPageComponent', () => {
       expect(component.receipt()).toBeNull();
     });
 
+    it('should render the print-only pending debt ticket with the total and hide it once a receipt is emitted', () => {
+      // Arrange
+      fixture = TestBed.createComponent(CollectionsPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      const selector = '[data-testid="collections-pending-print-ticket"]';
+
+      // Act
+      const ticketBefore = fixture.nativeElement.querySelector(selector) as HTMLElement;
+      (
+        fixture.nativeElement.querySelector('[data-testid="collections-submit-btn"]') as HTMLButtonElement
+      ).click();
+      fixture.detectChanges();
+      const ticketAfter = fixture.nativeElement.querySelector(selector);
+
+      // Assert
+      expect(ticketBefore).not.toBeNull();
+      expect(ticketBefore.textContent).toContain('Ticket de deuda pendiente');
+      expect(ticketBefore.textContent).toContain('143.19');
+      expect(component.receipt()).not.toBeNull();
+      expect(ticketAfter).toBeNull();
+    });
+
     it('should register EFECTIVO payment with null operationNumber and filter clients by DNI or name', () => {
       // Arrange
       fixture = TestBed.createComponent(CollectionsPageComponent);

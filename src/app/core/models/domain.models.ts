@@ -399,6 +399,7 @@ export interface ClientSummary {
   maxInstallments: number;
   compAnnualEffectiveRateDecimal: number;
   temEquivalente?: number;
+  totalDueToday?: number;
 }
 
 /**
@@ -491,6 +492,7 @@ export interface InstallmentSimulationResponse {
   cutOffDateTime: string;
   graceDays: number;
   tem: number;
+  tcea?: number;
   capitalizedPrincipal: number;
   constantInstallment: number;
   totalPayable: number;
@@ -670,6 +672,9 @@ export interface AccountStatement {
   payments: ClientPaymentRecord[];
   upcomingCutoffsTotal?: number;
   nextUpcomingDueDate?: string | null;
+  projectedUpcomingTotal?: number;
+  projectedUpcomingDueDate?: string | null;
+  projectedUpcomingItemCount?: number;
   purchasesPage?: number;
   purchasesSize?: number;
   purchasesTotalElements?: number;
@@ -807,6 +812,9 @@ export interface ClientAccountView {
   activeCondition: CreditCondition;
   upcomingCutoffsTotal?: number;
   nextUpcomingDueDate?: string | null;
+  projectedUpcomingTotal?: number;
+  projectedUpcomingDueDate?: string | null;
+  projectedUpcomingItemCount?: number;
   purchasesPage?: number;
   purchasesSize?: number;
   purchasesTotalElements?: number;

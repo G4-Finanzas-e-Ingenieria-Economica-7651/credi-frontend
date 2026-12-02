@@ -3,6 +3,7 @@
  * Covers Case 1 and Case 2 French amortization with grace capitalization, 0% interest, and single-payment math.
  */
 import {
+  calculateCashFlowTcea,
   calculateSinglePaymentPreview,
   roundHalfUp,
   simulateOfflineFinancialPlan,
@@ -171,6 +172,64 @@ describe('offline-financial.util', () => {
       expect(plan.totalInterest).toBe(3.44);
       expect(plan.schedule[2].balance).toBe(0);
       expect(plan.formulaSummary).toContain('(sin gracia)');
+    });
+
+    it('should match 501.00 / 3 cuotas / TEM 0.50% whether declared monthly or annual (2.51, 168.68, 506.02)', () => {
+      // Arrange
+      const base = {
+        amount: 501.0,
+        installments: 3,
+        currency: 'PEN' as const,
+        purchaseDateTime: '2026-10-20T10:00:00',
+        cutoffDay: 25,
+        cutoffTime: '20:00:00',
+        paymentDay: 5,
+        rateType: 'EFECTIVA' as const,
+        capDays: null,
+        applyGracePeriod: false,
+      };
+
+      // Act
+      const monthly = simulateOfflineFinancialPlan({
+        ...base,
+        ratePeriod: 'MENSUAL' as const,
+        rateDecimal: 0.005,
+      });
+      const annual = simulateOfflineFinancialPlan({
+        ...base,
+        ratePeriod: 'ANUAL' as const,
+        rateDecimal: Math.pow(1.005, 12) - 1,
+      });
+
+      // Assert
+      for (const plan of [monthly, annual]) {
+        expect(plan.schedule[0].interest).toBe(2.51);
+        expect(plan.schedule[2].payment).toBe(168.68);
+        expect(plan.totalPayable).toBe(506.02);
+      }
+    });
+
+    it('should compute TCEA from dated cash flows (180.00, 3 x 63.49) as 0.2676919', () => {
+      // Arrange
+      const schedule = ['2027-01-05', '2027-02-05', '2027-03-05'].map((dueDate, i) => ({
+        period: i + 1,
+        dueDate,
+        isGrace: false,
+        interest: 0,
+        amortization: 0,
+        payment: 63.49,
+        balance: 0,
+      }));
+
+      // Act
+      const tcea = calculateCashFlowTcea(180, '2026-11-10', schedule);
+
+      // Assert
+      expect(tcea.toFixed(7)).toBe('0.2676919');
+    });
+
+    it('should return 0 TCEA when there is no financing cost', () => {
+      expect(calculateCashFlowTcea(0, '2026-11-10', [])).toBe(0);
     });
   });
 

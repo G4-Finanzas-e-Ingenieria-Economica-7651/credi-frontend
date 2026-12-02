@@ -220,6 +220,98 @@ import {
           </section>
         }
 
+        @if (!receipt() && pendingSummary(); as summary) {
+          <section
+            data-testid="collections-pending-print-ticket"
+            class="hidden print:block space-y-3 text-xs text-black tabular-nums"
+          >
+            <header class="text-center border-b border-black pb-2">
+              <p class="text-base font-extrabold">{{ storeName() }}</p>
+              <p class="font-bold uppercase">Ticket de deuda pendiente</p>
+              <p>Fecha de evaluación: {{ formatDate(summary.evaluationDate || selectedPaymentDate()) }}</p>
+            </header>
+            <div>
+              <p class="font-bold">{{ summary.clientName }}</p>
+              <p>{{ summary.clientCode }} · Doc. {{ summary.documentNumber }}</p>
+              <p>Vencimiento: {{ formatDate(summary.paymentDueDate) }} · Días de atraso: {{ summary.overdueDays }}</p>
+              @if (summary.compensatoryRateLabel) {
+                <p>Tasa compensatoria: {{ summary.compensatoryRateLabel }}</p>
+              }
+              @if (summary.moratoryRateLabel) {
+                <p>Tasa moratoria: {{ summary.moratoryRateLabel }}</p>
+              }
+            </div>
+            <p class="text-base font-extrabold border-y border-black py-1 flex justify-between">
+              <span>Total a pagar hoy</span>
+              <span data-testid="collections-pending-print-total">
+                {{ formatMoney(summary.totalDueToday, summary.currency) }}
+              </span>
+            </p>
+            <div class="space-y-0.5">
+              <p class="font-bold">Imputación (Art. 1257 C.C.)</p>
+              <p class="flex justify-between">
+                <span>1. Interés moratorio</span>
+                <span>{{ formatMoney(summary.imputationBreakdown.mora, summary.currency) }}</span>
+              </p>
+              <p class="flex justify-between">
+                <span>2. Interés compensatorio</span>
+                <span>{{ formatMoney(summary.imputationBreakdown.interesCompensatorio, summary.currency) }}</span>
+              </p>
+              <p class="flex justify-between pl-3">
+                <span>Original / atraso</span>
+                <span>
+                  {{ formatMoney(originalCompAmount(summary), summary.currency) }} /
+                  {{ formatMoney(summary.overdueCompensatoryInterest ?? 0, summary.currency) }}
+                </span>
+              </p>
+              <p class="flex justify-between">
+                <span>3. Capital</span>
+                <span>{{ formatMoney(summary.imputationBreakdown.capital, summary.currency) }}</span>
+              </p>
+            </div>
+            @if ((summary.items ?? []).length > 0) {
+              <table class="w-full border-collapse">
+                <thead>
+                  <tr class="border-b border-black text-left">
+                    <th class="py-1">Ticket</th>
+                    <th>Compra</th>
+                    <th>Días</th>
+                    <th class="text-right">Capital</th>
+                    <th class="text-right">C. orig.</th>
+                    <th class="text-right">C. atraso</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (item of summary.items ?? []; track item.ticketCode + '-' + $index) {
+                    <tr class="border-b border-gray-300">
+                      <td class="py-1">{{ item.ticketCode }}</td>
+                      <td>{{ formatDate(item.purchaseDate) }}</td>
+                      <td>{{ item.originalDays }}{{ item.overdueDays > 0 ? ' + ' + item.overdueDays : '' }}</td>
+                      <td class="text-right">{{ formatMoney(item.capital, summary.currency) }}</td>
+                      <td class="text-right">{{ formatMoney(item.originalCompensatory, summary.currency) }}</td>
+                      <td class="text-right">{{ formatMoney(item.overdueCompensatory, summary.currency) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+            <div class="space-y-0.5">
+              <p class="flex justify-between">
+                <span>Línea de crédito</span>
+                <span>{{ formatMoney(summary.creditLimit, summary.currency) }}</span>
+              </p>
+              <p class="flex justify-between">
+                <span>Disponible</span>
+                <span>{{ formatMoney(summary.availableCredit, summary.currency) }}</span>
+              </p>
+              <p class="flex justify-between">
+                <span>Disponible proyectado</span>
+                <span>{{ formatMoney(summary.availableCreditAfterPayment, summary.currency) }}</span>
+              </p>
+            </div>
+          </section>
+        }
+
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start print:hidden">
           <!-- Left Column: Client Search + Pending Summary + Locked Amount -->
           <section class="lg:col-span-6 space-y-4">

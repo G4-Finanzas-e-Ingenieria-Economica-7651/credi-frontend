@@ -256,6 +256,19 @@ export class PdfExportService {
         afterY + 16,
       );
       nextTableY = afterY + 30;
+    } else if ((account.projectedUpcomingTotal ?? 0) > 0) {
+      const dueSuffix = account.projectedUpcomingDueDate
+        ? ` (${formatDateDDMMYYYY(account.projectedUpcomingDueDate)})`
+        : '';
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(75, 85, 99);
+      doc.text(
+        `Próximo vencimiento${dueSuffix}: ${formatCurrency(account.projectedUpcomingTotal ?? 0, account.currency)}`,
+        40,
+        afterY + 16,
+      );
+      nextTableY = afterY + 30;
     }
 
     autoTable(doc, {

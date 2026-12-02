@@ -170,6 +170,33 @@ describe('ClientAccountPageComponent', () => {
       expect(clientApiSpy.getMyAccount).toHaveBeenCalledWith(1, 20);
       expect(component.purchasesPage()).toBe(1);
     });
+
+    it('should show the upcoming card from projected fields when there are no billed upcoming cutoffs', () => {
+      // Arrange
+      clientApiSpy.getMyAccount.and.returnValue(
+        of({
+          ...sampleAccount,
+          upcomingCutoffsTotal: 0,
+          nextUpcomingDueDate: null,
+          projectedUpcomingTotal: 128.61,
+          projectedUpcomingDueDate: '2026-12-05',
+          projectedUpcomingItemCount: 2,
+        }),
+      );
+      fixture = TestBed.createComponent(ClientAccountPageComponent);
+
+      // Act
+      fixture.detectChanges();
+      const card = fixture.nativeElement.querySelector(
+        '[data-testid="client-upcoming-card"]',
+      ) as HTMLElement;
+
+      // Assert
+      expect(card).not.toBeNull();
+      expect(card.textContent).toContain('S/ 128.61');
+      expect(card.textContent).toContain('05/12/2026');
+      expect(card.textContent).toContain('Proyectado · 2 obligaciones');
+    });
   });
 
   describe('BadPathTests', () => {

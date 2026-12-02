@@ -46,7 +46,8 @@ export function roundHalfUp(value: number, scale = 2): number {
   }
   const factor = Math.pow(10, scale);
   const sign = value < 0 ? -1 : 1;
-  return (sign * Math.round(Math.abs(value) * factor + 1e-12)) / factor;
+  const scaled = Number((Math.abs(value) * factor).toPrecision(14));
+  return (sign * Math.floor(scaled + 0.5)) / factor;
 }
 
 /**
@@ -72,11 +73,77 @@ export function toEffectiveRateForDays(
   }
   const periodDays = PERIOD_DAYS[ratePeriod] ?? 360;
   if (rateType === 'EFECTIVA') {
-    return Math.pow(1 + rateDecimal, targetDays / periodDays) - 1;
+    if (targetDays === periodDays) {
+      return rateDecimal;
+    }
+    const raw = Math.pow(1 + rateDecimal, targetDays / periodDays) - 1;
+    return Number(raw.toPrecision(12));
   }
   const effectiveCapDays = capDays && capDays > 0 ? capDays : 1;
   const periodsPerRate = periodDays / effectiveCapDays;
-  return Math.pow(1 + rateDecimal / periodsPerRate, targetDays / effectiveCapDays) - 1;
+  if (targetDays === effectiveCapDays) {
+    return rateDecimal / periodsPerRate;
+  }
+  const raw = Math.pow(1 + rateDecimal / periodsPerRate, targetDays / effectiveCapDays) - 1;
+  return Number(raw.toPrecision(12));
+}
+
+function daysBetweenYmd(fromIso: string, toIso: string): number {
+  const [fy, fm, fd] = fromIso.slice(0, 10).split('-').map(Number);
+  const [ty, tm, td] = toIso.slice(0, 10).split('-').map(Number);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
+}
+
+/**
+ * Annual cost rate (TCEA) from dated cash flows: solves P = sum(R_k / (1 + r)^(d_k / 360))
+ * with real calendar days from the origin date to each due date.
+ *
+ * @param initialPrincipal Financed amount at the origin date.
+ * @param originDateIso Origin date (YYYY-MM-DD).
+ * @param schedule Installment schedule; grace rows and zero payments are ignored.
+ * @returns TCEA as a decimal fraction rounded to 10 digits, or 0 when it cannot be computed.
+ */
+export function calculateCashFlowTcea(
+  initialPrincipal: number,
+  originDateIso: string,
+  schedule: readonly InstallmentScheduleItem[],
+): number {
+  const flows = schedule
+    .filter((row) => !row.isGrace && row.payment > 0)
+    .map((row) => ({ amount: row.payment, t: daysBetweenYmd(originDateIso, row.dueDate) / 360 }));
+  const total = flows.reduce((sum, f) => sum + f.amount, 0);
+  if (!(initialPrincipal > 0) || flows.length === 0 || total <= initialPrincipal) {
+    return 0;
+  }
+  const f = (r: number) =>
+    flows.reduce((sum, c) => sum + c.amount / Math.pow(1 + r, c.t), 0) - initialPrincipal;
+  const df = (r: number) =>
+    flows.reduce((sum, c) => sum - (c.t * c.amount) / Math.pow(1 + r, c.t + 1), 0);
+
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 100 && f(high) > 0; i += 1) {
+    high *= 2;
+  }
+  let r = (low + high) / 2;
+  for (let i = 0; i < 100; i += 1) {
+    const value = f(r);
+    if (Math.abs(value) < 1e-13) {
+      break;
+    }
+    if (value > 0) {
+      low = r;
+    } else {
+      high = r;
+    }
+    const slope = df(r);
+    const next = slope !== 0 ? r - value / slope : NaN;
+    r = next > low && next < high ? next : (low + high) / 2;
+    if (high - low < 1e-13) {
+      break;
+    }
+  }
+  return roundHalfUp(r, 10);
 }
 
 /**
@@ -281,6 +348,7 @@ export function simulateOfflineFinancialPlan(
     cutOffDateTime: cycle.cutOffDateTimeIso,
     graceDays: effectiveGraceDays,
     tem: temPersisted,
+    tcea: calculateCashFlowTcea(initialPrincipal, input.purchaseDateTime.slice(0, 10), schedule),
     capitalizedPrincipal,
     constantInstallment,
     totalPayable,

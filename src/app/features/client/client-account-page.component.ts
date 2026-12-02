@@ -125,7 +125,7 @@ import { formatInstallmentPlanLabel, formatShortDateDDMM } from '../../shared/ut
               </p>
             </div>
 
-            @if ((acc.upcomingCutoffsTotal ?? 0) > 0) {
+            @if (upcomingDisplayTotal(acc) > 0) {
               <div
                 data-testid="client-upcoming-card"
                 class="credi-card p-4 flex items-center justify-between gap-3"
@@ -133,18 +133,24 @@ import { formatInstallmentPlanLabel, formatShortDateDDMM } from '../../shared/ut
                 <div>
                   <p class="text-xs font-bold uppercase tracking-wider text-muted">Por vencer</p>
                   <p class="text-xs text-slate tabular-nums mt-0.5">
-                    @if (acc.nextUpcomingDueDate) {
-                      Vence {{ formatDate(acc.nextUpcomingDueDate) }}
+                    @if (upcomingDisplayDate(acc); as dueDate) {
+                      Vence {{ formatDate(dueDate) }}
                     } @else {
                       Cuotas o listas aún no exigibles
                     }
                   </p>
+                  @if (!acc.upcomingCutoffsTotal && acc.projectedUpcomingTotal) {
+                    <p data-testid="client-upcoming-projected" class="text-[11px] text-muted mt-0.5">
+                      Proyectado · {{ acc.projectedUpcomingItemCount ?? 0 }}
+                      {{ acc.projectedUpcomingItemCount === 1 ? 'obligación' : 'obligaciones' }}
+                    </p>
+                  }
                 </div>
                 <p
                   data-testid="client-upcoming-total"
                   class="text-xl font-extrabold text-ink tabular-nums shrink-0"
                 >
-                  {{ formatMoney(acc.upcomingCutoffsTotal ?? 0, acc.currency) }}
+                  {{ formatMoney(upcomingDisplayTotal(acc), acc.currency) }}
                 </p>
               </div>
             }
@@ -532,6 +538,16 @@ export class ClientAccountPageComponent implements OnInit {
    */
   public formatRate(decimalRate: number, decimals: number): string {
     return formatRatePercent(decimalRate, decimals);
+  }
+
+  /** Upcoming total: billed cutoffs first, falling back to the projected (unbilled) amount. */
+  public upcomingDisplayTotal(acc: ClientAccountView): number {
+    return acc.upcomingCutoffsTotal || acc.projectedUpcomingTotal || 0;
+  }
+
+  /** Upcoming due date matching {@link upcomingDisplayTotal}. */
+  public upcomingDisplayDate(acc: ClientAccountView): string | null {
+    return acc.nextUpcomingDueDate || acc.projectedUpcomingDueDate || null;
   }
 
   /**
