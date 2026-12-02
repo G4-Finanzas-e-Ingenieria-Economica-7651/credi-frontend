@@ -1,0 +1,436 @@
+/**
+ * Unit test suite for DemoOpRunner: typing effect, selects, checkboxes, clicks, waits, cancellation
+ * and navigation, exercised against a host component with real DOM events.
+ */
+import { Component, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import {
+  DemoOpError,
+  DemoOpRunner,
+  DemoRunCancelledError,
+  DemoTiming,
+  matchSelectOption,
+  normalizeDemoText,
+} from './demo-op-runner';
+
+const FAST: DemoTiming = { typingMinMs: 0, typingMaxMs: 0, pollMs: 5, timeoutMs: 120, flashMs: 5 };
+
+@Component({
+  standalone: true,
+  template: `
+    <input
+      type="text"
+      data-testid="txt"
+      (input)="onInput($event)"
+      (change)="log('change')"
+      (blur)="log('blur')"
+    />
+    <p data-testid="echo">{{ echo() }}</p>
+    <input type="date" data-testid="day" (input)="log('day-input')" (change)="log('day-change')" />
+    <input type="text" data-testid="locked" [disabled]="locked()" />
+    <select data-testid="pick" (change)="log('pick:' + pickValue($event))">
+      <option value="A">Alfa</option>
+      <option value="B">Beta número</option>
+      <option value="C">Cuotas (desde mañana)</option>
+    </select>
+    <input type="checkbox" data-testid="chk" (change)="log('chk')" />
+    <button type="button" data-testid="btn" (click)="log('click')">Abrir</button>
+    @if (late()) {
+      <span data-testid="late">tarde</span>
+    }
+  `,
+})
+class HostComponent {
+  readonly echo = signal('');
+  readonly late = signal(false);
+  readonly locked = signal(false);
+  readonly events: string[] = [];
+
+  log(event: string): void {
+    this.events.push(event);
+  }
+
+  onInput(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.echo.set(value);
+    this.events.push(`input:${value}`);
+  }
+
+  pickValue(event: Event): string {
+    return (event.target as HTMLSelectElement).value;
+  }
+}
+
+@Component({ standalone: true, template: '' })
+class BlankComponent {}
+
+describe('DemoOpRunner', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let host: HostComponent;
+  let runner: DemoOpRunner;
+  let router: Router;
+  let cancelled: boolean;
+
+  const notCancelled = () => cancelled;
+
+  function q<T extends HTMLElement>(testid: string): T {
+    return (fixture.nativeElement as HTMLElement).querySelector<T>(`[data-testid="${testid}"]`) as T;
+  }
+
+  beforeEach(() => {
+    cancelled = false;
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [
+        provideRouter([
+          { path: 'a', component: BlankComponent },
+          { path: 'b', component: BlankComponent },
+          { path: 'moved', redirectTo: 'a' },
+        ]),
+      ],
+    });
+    fixture = TestBed.createComponent(HostComponent);
+    host = fixture.componentInstance;
+    fixture.detectChanges();
+    router = TestBed.inject(Router);
+    runner = new DemoOpRunner(router, document, FAST);
+  });
+
+  describe('fill', () => {
+    it('should type character by character with input events, then change and echo to the view', async () => {
+      // Act
+      await runner.run([{ op: 'fill', testid: 'txt', value: 'Ana' }], notCancelled);
+      fixture.detectChanges();
+
+      // Assert
+      expect(q<HTMLInputElement>('txt').value).toBe('Ana');
+      expect(host.events).toEqual(['input:A', 'input:An', 'input:Ana', 'change']);
+      expect(q('echo').textContent).toBe('Ana');
+    });
+
+    it('should clear previous text before typing', async () => {
+      // Arrange
+      q<HTMLInputElement>('txt').value = 'viejo';
+
+      // Act
+      await runner.run([{ op: 'fill', testid: 'txt', value: 'ok' }], notCancelled);
+
+      // Assert
+      expect(host.events[0]).toBe('input:');
+      expect(q<HTMLInputElement>('txt').value).toBe('ok');
+    });
+
+    it('should fire blur when requested, even if the window does not own focus', async () => {
+      // Act
+      await runner.run([{ op: 'fill', testid: 'txt', value: 'x', blur: true }], notCancelled);
+
+      // Assert
+      expect(host.events.filter((e) => e === 'blur').length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('should not blur when not requested', async () => {
+      // Act
+      await runner.run([{ op: 'fill', testid: 'txt', value: 'x' }], notCancelled);
+
+      // Assert
+      expect(host.events).not.toContain('blur');
+    });
+
+    it('should set date inputs at once with a single input event', async () => {
+      // Act
+      await runner.run([{ op: 'fill', testid: 'day', value: '2026-11-28' }], notCancelled);
+
+      // Assert
+      expect(q<HTMLInputElement>('day').value).toBe('2026-11-28');
+      expect(host.events).toEqual(['day-input', 'day-change']);
+    });
+
+    it('should briefly outline the filled field', async () => {
+      // Act
+      await runner.run([{ op: 'fill', testid: 'txt', value: 'x' }], notCancelled);
+
+      // Assert
+      expect(q<HTMLInputElement>('txt').style.outline).toContain('solid');
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(q<HTMLInputElement>('txt').style.outline).toBe('');
+    });
+
+    it('should report the field label when the element never appears', async () => {
+      // Act
+      const failure = await runner
+        .run([{ op: 'fill', testid: 'missing', value: 'x', field: 'DNI / CE' }], notCancelled)
+        .catch((err: unknown) => err);
+
+      // Assert
+      expect(failure).toBeInstanceOf(DemoOpError);
+      expect((failure as DemoOpError).field).toBe('DNI / CE');
+      expect((failure as DemoOpError).message).toContain('missing');
+    });
+
+    it('should reject a target that is not a text field', async () => {
+      // Act
+      const failure = await runner
+        .run([{ op: 'fill', testid: 'btn', value: 'x', field: 'Botón' }], notCancelled)
+        .catch((err: unknown) => err);
+
+      // Assert
+      expect(failure).toBeInstanceOf(DemoOpError);
+    });
+
+    it('should wait for a disabled field to become enabled', async () => {
+      // Arrange
+      host.locked.set(true);
+      fixture.detectChanges();
+      setTimeout(() => {
+        host.locked.set(false);
+        fixture.detectChanges();
+      }, 30);
+
+      // Act
+      await runner.run([{ op: 'fill', testid: 'locked', value: 'listo' }], notCancelled);
+
+      // Assert
+      expect(q<HTMLInputElement>('locked').value).toBe('listo');
+    });
+
+    it('should fail when a field stays disabled', async () => {
+      // Arrange
+      host.locked.set(true);
+      fixture.detectChanges();
+
+      // Act
+      const failure = await runner
+        .run([{ op: 'fill', testid: 'locked', value: 'x' }], notCancelled)
+        .catch((err: unknown) => err);
+
+      // Assert
+      expect((failure as DemoOpError).message).toContain('deshabilitado');
+    });
+  });
+
+  describe('select', () => {
+    it('should select by value and fire change', async () => {
+      // Act
+      await runner.run([{ op: 'select', testid: 'pick', value: 'B' }], notCancelled);
+
+      // Assert
+      expect(q<HTMLSelectElement>('pick').value).toBe('B');
+      expect(host.events).toEqual(['pick:B']);
+    });
+
+    it('should select by accent-insensitive option text prefix', async () => {
+      // Act
+      await runner.run([{ op: 'select', testid: 'pick', value: 'cuotas' }], notCancelled);
+
+      // Assert
+      expect(q<HTMLSelectElement>('pick').value).toBe('C');
+    });
+
+    it('should select by contained text', async () => {
+      // Act
+      await runner.run([{ op: 'select', testid: 'pick', value: 'numero' }], notCancelled);
+
+      // Assert
+      expect(q<HTMLSelectElement>('pick').value).toBe('B');
+    });
+
+    it('should not fire change when the option is already selected', async () => {
+      // Act
+      await runner.run([{ op: 'select', testid: 'pick', value: 'A' }], notCancelled);
+
+      // Assert
+      expect(host.events).toEqual([]);
+    });
+
+    it('should fail with the field label when the option does not exist', async () => {
+      // Act
+      const failure = await runner
+        .run([{ op: 'select', testid: 'pick', value: 'Zeta', field: 'Cliente' }], notCancelled)
+        .catch((err: unknown) => err);
+
+      // Assert
+      expect((failure as DemoOpError).field).toBe('Cliente');
+      expect((failure as DemoOpError).message).toContain('Zeta');
+    });
+
+    it('should skip silently when the option is missing and the op is optional', async () => {
+      // Act
+      await runner.run([{ op: 'select', testid: 'pick', value: 'Zeta', optional: true }], notCancelled);
+
+      // Assert
+      expect(host.events).toEqual([]);
+    });
+  });
+
+  describe('check, click and scroll', () => {
+    it('should toggle a checkbox only when its state differs', async () => {
+      // Act
+      await runner.run(
+        [
+          { op: 'check', testid: 'chk', checked: true },
+          { op: 'check', testid: 'chk', checked: true },
+          { op: 'check', testid: 'chk', checked: false },
+        ],
+        notCancelled,
+      );
+
+      // Assert
+      expect(q<HTMLInputElement>('chk').checked).toBeFalse();
+      expect(host.events).toEqual(['chk', 'chk']);
+    });
+
+    it('should click an opener', async () => {
+      // Act
+      await runner.run([{ op: 'click', testid: 'btn' }], notCancelled);
+
+      // Assert
+      expect(host.events).toEqual(['click']);
+    });
+
+    it('should skip the click when the guard element already exists', async () => {
+      // Act
+      await runner.run([{ op: 'click', testid: 'btn', skipIfPresent: 'chk' }], notCancelled);
+
+      // Assert
+      expect(host.events).toEqual([]);
+    });
+
+    it('should scroll the element into view', async () => {
+      // Arrange
+      const spy = spyOn(Element.prototype, 'scrollIntoView');
+
+      // Act
+      await runner.run([{ op: 'scrollTo', testid: 'btn' }], notCancelled);
+
+      // Assert
+      expect(spy).toHaveBeenCalled();
+    });
+  });
+
+  describe('waiting and cancelling', () => {
+    it('should wait for an element that appears later', async () => {
+      // Arrange
+      setTimeout(() => {
+        host.late.set(true);
+        fixture.detectChanges();
+      }, 30);
+
+      // Act / Assert
+      await expectAsync(runner.run([{ op: 'waitFor', testid: 'late' }], notCancelled)).toBeResolved();
+    });
+
+    it('should fail after the timeout when the element never appears', async () => {
+      // Act
+      const failure = await runner
+        .run([{ op: 'waitFor', testid: 'nunca', timeoutMs: 30 }], notCancelled)
+        .catch((err: unknown) => err);
+
+      // Assert
+      expect(failure).toBeInstanceOf(DemoOpError);
+    });
+
+    it('should pause for the requested time', async () => {
+      // Arrange
+      const start = Date.now();
+
+      // Act
+      await runner.run([{ op: 'wait', ms: 40 }], notCancelled);
+
+      // Assert
+      expect(Date.now() - start).toBeGreaterThanOrEqual(35);
+    });
+
+    it('should abort with a cancellation error', async () => {
+      // Arrange
+      cancelled = true;
+
+      // Act
+      const failure = await runner
+        .run([{ op: 'click', testid: 'btn' }], notCancelled)
+        .catch((err: unknown) => err);
+
+      // Assert
+      expect(failure).toBeInstanceOf(DemoRunCancelledError);
+      expect(host.events).toEqual([]);
+    });
+  });
+
+  describe('navigate', () => {
+    it('should navigate through the router', async () => {
+      // Act
+      await runner.run([{ op: 'navigate', url: '/a' }], notCancelled);
+
+      // Assert
+      expect(router.url).toBe('/a');
+    });
+
+    it('should skip navigation when already on that path', async () => {
+      // Arrange
+      await router.navigateByUrl('/b?x=1');
+      const spy = spyOn(router, 'navigateByUrl').and.callThrough();
+
+      // Act
+      await runner.run([{ op: 'navigate', url: '/b' }], notCancelled);
+
+      // Assert
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('should navigate when the requested query differs', async () => {
+      // Arrange
+      await router.navigateByUrl('/b?x=1');
+
+      // Act
+      await runner.run([{ op: 'navigate', url: '/b?x=2' }], notCancelled);
+
+      // Assert
+      expect(router.url).toBe('/b?x=2');
+    });
+
+    it('should fail when the app redirects somewhere else', async () => {
+      // Act
+      const failure = await runner
+        .run([{ op: 'navigate', url: '/moved', field: 'Ruta' }], notCancelled)
+        .catch((err: unknown) => err);
+
+      // Assert
+      expect(failure).toBeInstanceOf(DemoOpError);
+      expect((failure as DemoOpError).message).toContain('/moved');
+    });
+  });
+});
+
+describe('matchSelectOption and normalizeDemoText', () => {
+  function select(...options: [string, string][]): HTMLSelectElement {
+    const el = document.createElement('select');
+    options.forEach(([value, text]) => el.add(new Option(text, value)));
+    return el;
+  }
+
+  it('should prefer an exact value over text matches', () => {
+    // Arrange
+    const el = select(['x', 'B'], ['B', 'otra']);
+
+    // Assert
+    expect(matchSelectOption(el, 'B')?.value).toBe('B');
+  });
+
+  it('should match a value prefix such as an ISO date', () => {
+    // Arrange
+    const el = select(['2026-11-17T00:00:00', '17/11/2026'], ['2026-12-02T00:00:00', '02/12/2026']);
+
+    // Assert
+    expect(matchSelectOption(el, '2026-12-02')?.text).toBe('02/12/2026');
+  });
+
+  it('should return null when nothing matches', () => {
+    // Assert
+    expect(matchSelectOption(select(['a', 'Alfa']), 'zzz')).toBeNull();
+  });
+
+  it('should strip accents, case and extra spaces', () => {
+    // Assert
+    expect(normalizeDemoText('  María   MENDOZA ')).toBe('maria mendoza');
+  });
+});

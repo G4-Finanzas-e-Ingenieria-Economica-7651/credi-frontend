@@ -1,10 +1,10 @@
 /**
- * Browser window the presenter should use for a demo step.
+ * App tab the presenter should use for a demo step.
  *
- * - `preparacion`: setup done before projecting (not shown to the audience).
- * - `tienda`: normal window signed in as the store administrator.
- * - `cliente`: incognito window signed in as the client.
- * - `admin`: platform administrator session.
+ * - `preparacion`: setup done before sharing the screen (not shown to the audience).
+ * - `tienda`: tab signed in as the store administrator.
+ * - `cliente`: tab signed in as the client (María).
+ * - `admin`: tab signed in as the platform administrator.
  */
 export type DemoWindow = 'preparacion' | 'tienda' | 'cliente' | 'admin';
 
@@ -21,6 +21,44 @@ export interface DemoLogin {
 }
 
 /**
+ * Value the autofill loads into the app; also shown so the presenter can type it by hand.
+ */
+export interface DemoField {
+  /** Field label as it reads on screen, e.g. "DNI / CE". */
+  readonly label: string;
+  /** Value to load, e.g. "1234". */
+  readonly value: string;
+}
+
+/**
+ * One beat of a step: pressing "Siguiente" runs the next action.
+ */
+export interface DemoAction {
+  /** Unique kebab-case id within the step; the automation key is `<stepId>.<actionId>`. */
+  readonly id: string;
+  /** What happens on screen or what the presenter does (HACER). */
+  readonly do: string;
+  /** Data the autofill loads for this action. */
+  readonly fields?: readonly DemoField[];
+  /** Exact label of the button the presenter presses after the autofill. */
+  readonly press?: string;
+  /** What to say during this action (DECIR), one to three sentences. */
+  readonly say?: string;
+  /** Figures to point at during this action (MOSTRAR). */
+  readonly show?: readonly string[];
+}
+
+/**
+ * Likely question and a ready answer (SI PREGUNTAN).
+ */
+export interface DemoQA {
+  /** Question as the professor might ask it. */
+  readonly q: string;
+  /** Short, precise answer. */
+  readonly a: string;
+}
+
+/**
  * One step of the presenter script.
  */
 export interface DemoStep {
@@ -30,20 +68,20 @@ export interface DemoStep {
   readonly section: string;
   /** Step title shown in large type. */
   readonly title: string;
-  /** Window where the step happens. */
+  /** Tab where the step happens. */
   readonly window: DemoWindow;
-  /** App path to open, e.g. "/store/collections". */
+  /** App path the step starts on, e.g. "/store/collections". */
   readonly route?: string;
   /** Account to sign in with, when the step starts with a login. */
   readonly login?: DemoLogin;
-  /** Concrete actions to perform, in order (HACER). */
-  readonly actions: readonly string[];
-  /** Figures or screen elements to point at (MOSTRAR). */
-  readonly show: readonly string[];
-  /** One natural sentence to say; a hint, not a teleprompter (DECIR). */
+  /** What to say when the step starts (DECIR), two to four sentences. */
   readonly say: string;
-  /** Short answers for likely questions (SI PREGUNTAN). */
-  readonly ifAsked?: readonly string[];
+  /** Beats of the step, in order. */
+  readonly actions: readonly DemoAction[];
+  /** Key figures of the whole step (MOSTRAR). */
+  readonly show: readonly string[];
+  /** Likely questions with answers (SI PREGUNTAN). */
+  readonly ifAsked?: readonly DemoQA[];
   /** Professor checks covered, e.g. "Prueba 6" or "Verificación d". */
   readonly covers?: readonly string[];
   /** Step can be skipped when short on time. */
@@ -52,4 +90,16 @@ export interface DemoStep {
   readonly mutates?: boolean;
   /** Suggested duration in minutes. */
   readonly minutes: number;
+}
+
+/**
+ * Glossary entry shown in the console search.
+ */
+export interface DemoTerm {
+  /** Term as the presenter would say it, e.g. "Exigible hoy". */
+  readonly term: string;
+  /** Professional definition in one or two sentences. */
+  readonly definition: string;
+  /** Example with the demo figures. */
+  readonly example?: string;
 }

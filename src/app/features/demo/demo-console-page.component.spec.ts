@@ -1,14 +1,23 @@
 /**
- * Unit test suite for DemoConsolePageComponent (/demo): navigation, persistence, auto restore points,
- * confirmed restore actions, step rendering and the full-script view.
+ * Unit test suite for DemoConsolePageComponent (/demo): action-by-action navigation, persistence,
+ * auto restore points on step entry, autofill dispatch and status, confirmed restore actions,
+ * step rendering, glossary and the full-script view.
  */
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { DemoOp } from '../../core/demo/demo-protocol';
 import { DEMO_KEY_STORAGE_KEY, DemoStatus } from './demo-api.service';
-import { DEMO_STEP_STORAGE_KEY, DEMO_STEPS, DemoConsolePageComponent } from './demo-console-page.component';
-import { DemoStep } from './demo-script.model';
-import { DemoSyncService } from './demo-sync.service';
+import {
+  DEMO_ACTION_STORAGE_KEY,
+  DEMO_AUTOMATION_MAP,
+  DEMO_GLOSSARY_TERMS,
+  DEMO_STEP_STORAGE_KEY,
+  DEMO_STEPS,
+  DemoConsolePageComponent,
+} from './demo-console-page.component';
+import { DemoStep, DemoTerm } from './demo-script.model';
+import { DEMO_CHANNEL_FACTORY, DemoSyncService } from './demo-sync.service';
 
 const STEPS: readonly DemoStep[] = [
   {
@@ -16,7 +25,10 @@ const STEPS: readonly DemoStep[] = [
     section: 'Antes de empezar',
     title: 'Preparar la demo',
     window: 'preparacion',
-    actions: ['Despertar el servidor'],
+    actions: [
+      { id: 'servidor', do: 'Despertar el servidor' },
+      { id: 'ventanas', do: 'Abrir las ventanas' },
+    ],
     show: ['Servidor listo'],
     say: 'Todo listo.',
     minutes: 2,
@@ -28,10 +40,27 @@ const STEPS: readonly DemoStep[] = [
     window: 'tienda',
     route: '/login',
     login: { profile: 'Admin Negocio', user: 'admin@donjose.pe', password: 'Secreta2026!' },
-    actions: ['Elegir perfil', 'Iniciar sesión'],
+    actions: [
+      {
+        id: 'perfiles',
+        do: 'Se abre el login',
+        say: 'Hay tres perfiles.',
+        show: ['Perfiles: Tienda · Cliente · Admin.'],
+      },
+      {
+        id: 'credenciales',
+        do: 'Se cargan las credenciales',
+        fields: [
+          { label: 'Usuario', value: 'admin@donjose.pe' },
+          { label: 'Contraseña', value: 'Secreta2026!' },
+        ],
+        press: 'Iniciar sesión',
+        say: 'Entro como la bodega.',
+      },
+    ],
     show: ['Fecha 10/11/2026'],
     say: 'Credi digitaliza el cuaderno.',
-    ifAsked: ['Es una demo con datos de prueba'],
+    ifAsked: [{ q: '¿Es real?', a: 'Es una demo con datos de prueba' }],
     covers: ['Prueba 1', 'Verificación a'],
     optional: true,
     mutates: true,
@@ -39,10 +68,10 @@ const STEPS: readonly DemoStep[] = [
   },
   {
     id: 'cobranza',
-    section: 'Tienda · Cobranza',
+    section: 'Inicio',
     title: 'Cobrar una cuota',
     window: 'tienda',
-    actions: ['Abrir cobranza'],
+    actions: [{ id: 'abrir', do: 'Abrir cobranza', fields: [{ label: 'Cliente', value: 'María' }] }],
     show: ['S/ 120.00'],
     say: 'Cobro en línea.',
     minutes: 3,
@@ -52,18 +81,33 @@ const STEPS: readonly DemoStep[] = [
     section: 'Cliente',
     title: 'Ver mi cuenta',
     window: 'cliente',
-    actions: ['Abrir cuenta'],
+    actions: [{ id: 'abrir', do: 'Abrir cuenta' }],
     show: ['Saldo'],
     say: 'El cliente ve su saldo.',
     minutes: 2,
   },
 ];
 
+const AUTOMATION: Readonly<Record<string, readonly DemoOp[]>> = {
+  'login-tienda.perfiles': [{ op: 'navigate', url: '/login' }],
+  'login-tienda.credenciales': [
+    { op: 'fill', testid: 'login-identifier-input', value: 'admin@donjose.pe', field: 'Usuario' },
+    { op: 'fill', testid: 'login-password-input', value: 'Secreta2026!', field: 'Contraseña' },
+  ],
+  'cobranza.abrir': [{ op: 'navigate', url: '/store/collections' }],
+  'cliente.abrir': [{ op: 'navigate', url: '/client/account' }],
+};
+
+const GLOSSARY: readonly DemoTerm[] = [
+  { term: 'Exigible hoy', definition: 'Lo que el cliente ya debe pagar a la fecha.', example: 'María: S/ 143.19' },
+  { term: 'Imputación', definition: 'Orden en que se aplica un pago: mora, interés y capital.' },
+];
+
 function statusBody(checkpointNames: string[] = []): DemoStatus {
   return {
     enabled: true,
     systemDate: '2026-11-10',
-    systemDateTime: '2026-11-10T09:00:00',
+    systemDateTime: '2026-11-10T09:05:00',
     checkpoints: checkpointNames.map((name) => ({
       name,
       step: Number(name.split('-')[1]),
@@ -73,29 +117,57 @@ function statusBody(checkpointNames: string[] = []): DemoStatus {
   };
 }
 
+class FakeChannel {
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  readonly postMessage = jasmine.createSpy('postMessage');
+  readonly close = jasmine.createSpy('close');
+
+  emit(data: unknown): void {
+    this.onmessage?.({ data } as MessageEvent);
+  }
+
+  sent(type: string): Record<string, unknown>[] {
+    return this.postMessage.calls
+      .allArgs()
+      .map((args) => args[0] as Record<string, unknown>)
+      .filter((m) => m['type'] === type);
+  }
+}
+
 describe('DemoConsolePageComponent', () => {
   let fixture: ComponentFixture<DemoConsolePageComponent>;
   let httpMock: HttpTestingController;
   let syncSpy: jasmine.SpyObj<DemoSyncService>;
+  let channel: FakeChannel;
 
   interface SetupOptions {
     key?: boolean;
     storedStep?: number;
+    storedAction?: number;
     checkpoints?: string[];
     steps?: readonly DemoStep[];
     healthOk?: boolean;
     statusError?: { status: number; body: object };
   }
 
-  function setup(options: SetupOptions = {}): void {
+  function clearStorage(): void {
     localStorage.removeItem(DEMO_KEY_STORAGE_KEY);
     localStorage.removeItem(DEMO_STEP_STORAGE_KEY);
+    localStorage.removeItem(DEMO_ACTION_STORAGE_KEY);
+  }
+
+  function setup(options: SetupOptions = {}): void {
+    clearStorage();
     if (options.key) {
       localStorage.setItem(DEMO_KEY_STORAGE_KEY, 'clave-demo');
     }
     if (options.storedStep !== undefined) {
       localStorage.setItem(DEMO_STEP_STORAGE_KEY, String(options.storedStep));
     }
+    if (options.storedAction !== undefined) {
+      localStorage.setItem(DEMO_ACTION_STORAGE_KEY, String(options.storedAction));
+    }
+    channel = new FakeChannel();
     syncSpy = jasmine.createSpyObj<DemoSyncService>('DemoSyncService', ['notifyRestored', 'listen']);
     TestBed.configureTestingModule({
       imports: [DemoConsolePageComponent],
@@ -103,7 +175,10 @@ describe('DemoConsolePageComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: DemoSyncService, useValue: syncSpy },
+        { provide: DEMO_CHANNEL_FACTORY, useValue: () => channel as unknown as BroadcastChannel },
         { provide: DEMO_STEPS, useValue: options.steps ?? STEPS },
+        { provide: DEMO_AUTOMATION_MAP, useValue: AUTOMATION },
+        { provide: DEMO_GLOSSARY_TERMS, useValue: GLOSSARY },
       ],
     });
     httpMock = TestBed.inject(HttpTestingController);
@@ -149,9 +224,25 @@ describe('DemoConsolePageComponent', () => {
     fixture.detectChanges();
   }
 
+  function next(times = 1): void {
+    for (let i = 0; i < times; i++) {
+      click('demo-next-btn');
+    }
+  }
+
   function pressKey(key: string, code = key, target: EventTarget = document): void {
     target.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true }));
     fixture.detectChanges();
+  }
+
+  function receive(message: Record<string, unknown>): void {
+    channel.emit(message);
+    fixture.detectChanges();
+  }
+
+  function lastRun(): Record<string, unknown> {
+    const runs = channel.sent('demo-run');
+    return runs[runs.length - 1];
   }
 
   function expectCheckpointPut(index: number) {
@@ -169,12 +260,11 @@ describe('DemoConsolePageComponent', () => {
 
   afterEach(() => {
     httpMock.verify();
-    localStorage.removeItem(DEMO_KEY_STORAGE_KEY);
-    localStorage.removeItem(DEMO_STEP_STORAGE_KEY);
+    clearStorage();
   });
 
   describe('Navigation', () => {
-    it('should start on step 0 with the preparation step', () => {
+    it('should start on the first action of step 0', () => {
       // Arrange / Act
       setup();
 
@@ -182,46 +272,97 @@ describe('DemoConsolePageComponent', () => {
       expect(text('demo-step-counter')).toBe('Paso 0 de 3');
       expect(text('demo-step-title')).toBe('Preparar la demo');
       expect(text('demo-step-window')).toBe('Preparación');
+      expect(q('demo-action-0')?.getAttribute('aria-current')).toBe('step');
+      expect(q('demo-action-1')?.getAttribute('aria-current')).toBeNull();
     });
 
-    it('should move with the next and previous buttons and disable them at the bounds', () => {
+    it('should advance action by action and then to the next step first action', () => {
       // Arrange
       setup();
-      expect(q<HTMLButtonElement>('demo-prev-btn')?.disabled).toBeTrue();
 
       // Act
-      click('demo-next-btn');
+      next();
+
+      // Assert: still step 0, pointer on the second action, first one done
+      expect(text('demo-step-counter')).toBe('Paso 0 de 3');
+      expect(q('demo-action-1')?.getAttribute('aria-current')).toBe('step');
+      expect(q('demo-action-0')?.className).toContain('opacity-50');
+
+      // Act
+      next();
 
       // Assert
       expect(text('demo-step-counter')).toBe('Paso 1 de 3');
+      expect(q('demo-action-0')?.getAttribute('aria-current')).toBe('step');
+
+      // Act
+      next(2);
+
+      // Assert
+      expect(text('demo-step-counter')).toBe('Paso 2 de 3');
+    });
+
+    it('should move back action by action and across steps without running automation', () => {
+      // Arrange
+      setup({ storedStep: 2, storedAction: 0 });
+
+      // Act
+      click('demo-prev-btn');
+
+      // Assert: last action of the previous step
+      expect(text('demo-step-counter')).toBe('Paso 1 de 3');
+      expect(q('demo-action-1')?.getAttribute('aria-current')).toBe('step');
 
       // Act
       click('demo-prev-btn');
 
       // Assert
-      expect(text('demo-step-counter')).toBe('Paso 0 de 3');
+      expect(q('demo-action-0')?.getAttribute('aria-current')).toBe('step');
+      expect(channel.sent('demo-run')).toEqual([]);
+    });
+
+    it('should disable previous at the very start and next at the very end', () => {
+      // Arrange
+      setup();
+      expect(q<HTMLButtonElement>('demo-prev-btn')?.disabled).toBeTrue();
 
       // Act
-      click('demo-next-btn');
-      click('demo-next-btn');
-      click('demo-next-btn');
+      next(2 + 2 + 1 + 1);
 
       // Assert
       expect(text('demo-step-counter')).toBe('Paso 3 de 3');
       expect(q<HTMLButtonElement>('demo-next-btn')?.disabled).toBeTrue();
+      expect(q<HTMLButtonElement>('demo-prev-btn')?.disabled).toBeFalse();
     });
 
-    it('should navigate with ArrowRight, Space and ArrowLeft', () => {
+    it('should navigate with ArrowRight, Space and PageDown, and back with ArrowLeft and PageUp', () => {
       // Arrange
       setup();
 
       // Act / Assert
       pressKey('ArrowRight');
-      expect(text('demo-step-counter')).toBe('Paso 1 de 3');
+      expect(q('demo-action-1')?.getAttribute('aria-current')).toBe('step');
       pressKey(' ', 'Space');
-      expect(text('demo-step-counter')).toBe('Paso 2 de 3');
-      pressKey('ArrowLeft');
       expect(text('demo-step-counter')).toBe('Paso 1 de 3');
+      pressKey('PageDown');
+      expect(q('demo-action-1')?.getAttribute('aria-current')).toBe('step');
+      pressKey('ArrowLeft');
+      expect(q('demo-action-0')?.getAttribute('aria-current')).toBe('step');
+      pressKey('PageUp');
+      expect(text('demo-step-counter')).toBe('Paso 0 de 3');
+      expect(q('demo-action-1')?.getAttribute('aria-current')).toBe('step');
+    });
+
+    it('should prevent the default scroll of PageDown and PageUp', () => {
+      // Arrange
+      setup();
+      const down = new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true, cancelable: true });
+
+      // Act
+      document.dispatchEvent(down);
+
+      // Assert
+      expect(down.defaultPrevented).toBeTrue();
     });
 
     it('should ignore navigation keys while an input has focus', () => {
@@ -234,49 +375,77 @@ describe('DemoConsolePageComponent', () => {
       // Act
       pressKey('ArrowRight', 'ArrowRight', input);
       pressKey(' ', 'Space', input);
+      pressKey('PageDown', 'PageDown', input);
 
       // Assert
       expect(text('demo-step-counter')).toBe('Paso 0 de 3');
+      expect(q('demo-action-0')?.getAttribute('aria-current')).toBe('step');
       input.remove();
     });
 
-    it('should jump to any step from the step list and close the panel', () => {
+    it('should not navigate while typing in the glossary search', () => {
+      // Arrange
+      setup();
+      const search = q<HTMLInputElement>('demo-glossary-search');
+
+      // Act
+      pressKey('ArrowRight', 'ArrowRight', search as HTMLElement);
+
+      // Assert
+      expect(q('demo-action-0')?.getAttribute('aria-current')).toBe('step');
+    });
+
+    it('should group the step list by section and jump from it to the first action of a step', () => {
       // Arrange
       setup();
 
+      // Assert
+      expect(el().querySelectorAll('[data-testid="demo-list-panel"] ol > li > p').length).toBe(3);
+
       // Act
       click('demo-list-btn');
-      expect(q('demo-list-panel')).not.toBeNull();
       click('demo-list-item-3');
 
       // Assert
       expect(text('demo-step-counter')).toBe('Paso 3 de 3');
-      expect(q('demo-list-panel')).toBeNull();
+      expect(q('demo-action-0')?.getAttribute('aria-current')).toBe('step');
+      expect(q('demo-list-panel')?.className).toContain('hidden');
     });
 
-    it('should show optional badge and restore point marker in the step list', () => {
+    it('should move the pointer when an action is clicked, without automation', () => {
       // Arrange
-      setup({ key: true, checkpoints: ['paso-2'] });
+      setup({ storedStep: 1 });
 
       // Act
-      click('demo-list-btn');
+      click('demo-action-1');
+
+      // Assert
+      expect(q('demo-action-1')?.getAttribute('aria-current')).toBe('step');
+      expect(channel.sent('demo-run')).toEqual([]);
+    });
+
+    it('should show optional badge, done marks and restore point marker in the step list', () => {
+      // Arrange
+      setup({ key: true, checkpoints: ['paso-2'], storedStep: 2 });
 
       // Assert
       expect(q('demo-list-item-1')?.textContent).toContain('Opcional');
+      expect(q('demo-list-item-0')?.textContent).toContain('✓');
+      expect(q('demo-list-item-2')?.getAttribute('aria-current')).toBe('step');
       expect(q('demo-list-saved-2')).not.toBeNull();
       expect(q('demo-list-saved-1')).toBeNull();
     });
 
-    it('should persist the current index and restore it on reload', () => {
+    it('should persist step and action and restore them on reload', () => {
       // Arrange
       setup();
 
       // Act
-      click('demo-next-btn');
-      click('demo-next-btn');
+      next(3);
 
       // Assert
-      expect(localStorage.getItem(DEMO_STEP_STORAGE_KEY)).toBe('2');
+      expect(localStorage.getItem(DEMO_STEP_STORAGE_KEY)).toBe('1');
+      expect(localStorage.getItem(DEMO_ACTION_STORAGE_KEY)).toBe('1');
       fixture.destroy();
 
       // Act: a new console reads the stored position
@@ -286,25 +455,31 @@ describe('DemoConsolePageComponent', () => {
       fixture.detectChanges();
 
       // Assert
-      expect(text('demo-step-counter')).toBe('Paso 2 de 3');
+      expect(text('demo-step-counter')).toBe('Paso 1 de 3');
+      expect(q('demo-action-1')?.getAttribute('aria-current')).toBe('step');
     });
 
-    it('should clamp an out-of-range stored index', () => {
+    it('should clamp out-of-range stored positions', () => {
       // Arrange / Act
-      setup({ storedStep: 99 });
+      setup({ storedStep: 99, storedAction: 99 });
 
       // Assert
       expect(text('demo-step-counter')).toBe('Paso 3 de 3');
+      expect(q('demo-action-0')?.getAttribute('aria-current')).toBe('step');
     });
   });
 
   describe('Auto restore points', () => {
-    it('should PUT checkpoint paso-N with the key when moving forward with a valid key', () => {
+    it('should PUT checkpoint paso-N with the key only when entering a new step', () => {
       // Arrange
       setup({ key: true });
 
-      // Act
-      click('demo-next-btn');
+      // Act: moving between actions of step 0 saves nothing
+      next();
+      httpMock.expectNone((r) => r.method === 'PUT');
+
+      // Act: entering step 1
+      next();
       const req = expectCheckpointPut(1);
 
       // Assert
@@ -312,6 +487,10 @@ describe('DemoConsolePageComponent', () => {
       req.flush(checkpointBody(1));
       fixture.detectChanges();
       expect(text('demo-toast')).toBe('Punto guardado ✓');
+
+      // Act: moving to the next action of step 1 saves nothing
+      next();
+      httpMock.expectNone((r) => r.method === 'PUT');
     });
 
     it('should save the target checkpoint when jumping to a higher step', () => {
@@ -319,7 +498,6 @@ describe('DemoConsolePageComponent', () => {
       setup({ key: true });
 
       // Act
-      click('demo-list-btn');
       click('demo-list-item-3');
 
       // Assert
@@ -332,30 +510,31 @@ describe('DemoConsolePageComponent', () => {
 
       // Act
       click('demo-prev-btn');
-      click('demo-list-btn');
+      click('demo-prev-btn');
       click('demo-list-item-0');
 
       // Assert: afterEach httpMock.verify() fails on any unexpected PUT
       expect(text('demo-step-counter')).toBe('Paso 0 de 3');
     });
 
-    it('should not call the API when moving forward without a key', () => {
+    it('should not call the API when advancing without a key', () => {
       // Arrange
       setup();
 
       // Act
-      click('demo-next-btn');
+      next(2);
 
       // Assert: afterEach httpMock.verify() fails on any unexpected request
       expect(text('demo-step-counter')).toBe('Paso 1 de 3');
     });
 
-    it('should show a warning toast when saving the checkpoint fails and keep navigating', () => {
+    it('should show a warning toast when saving fails and keep navigating', () => {
       // Arrange
       setup({ key: true });
+      next();
 
       // Act
-      click('demo-next-btn');
+      next();
       expectCheckpointPut(1).flush(
         { errorCode: 'DEMO_KEY_THROTTLED', message: 'x' },
         { status: 429, statusText: 'Too Many Requests' },
@@ -365,6 +544,246 @@ describe('DemoConsolePageComponent', () => {
       // Assert
       expect(text('demo-step-counter')).toBe('Paso 1 de 3');
       expect(text('demo-toast')).toContain('No se guardó el punto del paso 1');
+    });
+  });
+
+  describe('Autofill', () => {
+    it('should send the action ops to the app when the pointer reaches an automated action', () => {
+      // Arrange
+      setup();
+
+      // Act: step 0 actions are preparation (never automated), entering step 1 runs its first action
+      next(2);
+
+      // Assert
+      expect(channel.sent('demo-run').length).toBe(1);
+      expect(lastRun()).toEqual(
+        jasmine.objectContaining({
+          key: 'login-tienda.perfiles',
+          window: 'tienda',
+          ops: AUTOMATION['login-tienda.perfiles'],
+        }),
+      );
+      expect(text('demo-autofill-status')).toContain('cargando');
+    });
+
+    it('should run the next action on Siguiente and show manual state for actions without automation', () => {
+      // Arrange
+      setup({ storedStep: 1 });
+
+      // Act
+      next();
+
+      // Assert
+      expect(lastRun()['key']).toBe('login-tienda.credenciales');
+
+      // Act
+      click('demo-prev-btn');
+      click('demo-prev-btn');
+
+      // Assert: previous never runs anything, and cancels the pending run
+      expect(channel.sent('demo-run').length).toBe(1);
+      expect(channel.sent('demo-cancel').length).toBeGreaterThanOrEqual(1);
+
+      // Act
+      click('demo-prev-btn');
+
+      // Assert
+      expect(text('demo-autofill-status')).toBe('✎ Acción manual');
+      expect(q<HTMLButtonElement>('demo-repeat-action-btn')?.disabled).toBeTrue();
+    });
+
+    it('should re-run the current action with "Repetir acción"', () => {
+      // Arrange
+      setup({ storedStep: 1, storedAction: 1 });
+      expect(q<HTMLButtonElement>('demo-repeat-action-btn')?.disabled).toBeFalse();
+      expect(text('demo-autofill-status')).toContain('Autollenado listo');
+
+      // Act
+      click('demo-repeat-action-btn');
+
+      // Assert
+      expect(channel.sent('demo-run').length).toBe(1);
+      expect(lastRun()['key']).toBe('login-tienda.credenciales');
+      expect(text('demo-autofill-status')).toContain('cargando');
+
+      // Act
+      click('demo-repeat-action-btn');
+
+      // Assert
+      expect(channel.sent('demo-run').length).toBe(2);
+    });
+
+    it('should show "datos cargados" when the app reports ok', () => {
+      // Arrange
+      setup({ storedStep: 1, storedAction: 0 });
+      next();
+
+      // Act
+      receive({ type: 'demo-run-result', runId: lastRun()['runId'], status: 'ok' });
+
+      // Assert
+      expect(text('demo-autofill-status')).toBe('✓ datos cargados');
+      expect(q('demo-autofill-status')?.getAttribute('data-autofill')).toBe('ok');
+    });
+
+    it('should ask to switch tab when the visible tab does not match', () => {
+      // Arrange
+      setup({ storedStep: 2, storedAction: 0 });
+      click('demo-repeat-action-btn');
+
+      // Act
+      receive({
+        type: 'demo-run-result',
+        runId: lastRun()['runId'],
+        status: 'wrong-tab',
+        needs: 'tienda',
+        actual: 'cliente',
+      });
+
+      // Assert
+      expect(text('demo-autofill-status')).toBe('⏳ cambia a la pestaña Tienda');
+    });
+
+    it('should name the María tab for client steps', () => {
+      // Arrange
+      setup({ storedStep: 3, storedAction: 0 });
+      click('demo-repeat-action-btn');
+
+      // Act
+      receive({
+        type: 'demo-run-result',
+        runId: lastRun()['runId'],
+        status: 'wrong-tab',
+        needs: 'cliente',
+        actual: 'tienda',
+      });
+
+      // Assert
+      expect(text('demo-autofill-status')).toBe('⏳ cambia a la pestaña María');
+    });
+
+    it('should list the fields to type by hand from the failing one onward', () => {
+      // Arrange
+      setup({ storedStep: 1, storedAction: 1 });
+      click('demo-repeat-action-btn');
+
+      // Act
+      receive({
+        type: 'demo-run-result',
+        runId: lastRun()['runId'],
+        status: 'error',
+        field: 'Contraseña',
+        detail: 'No apareció «login-password-input»',
+      });
+
+      // Assert
+      expect(text('demo-autofill-status')).toContain('✗ llénalo a mano');
+      const manual = text('demo-autofill-manual');
+      expect(manual).toContain('Llénalo a mano: Contraseña → Secreta2026!');
+      expect(manual).not.toContain('Usuario');
+    });
+
+    it('should list every field when the failure is not tied to one', () => {
+      // Arrange
+      setup({ storedStep: 1, storedAction: 1 });
+      click('demo-repeat-action-btn');
+
+      // Act
+      receive({ type: 'demo-run-result', runId: lastRun()['runId'], status: 'error', detail: 'x' });
+
+      // Assert
+      expect(text('demo-autofill-manual')).toContain('Usuario → admin@donjose.pe');
+      expect(text('demo-autofill-manual')).toContain('Contraseña → Secreta2026!');
+    });
+
+    it('should say there is no app when nothing is open', () => {
+      // Arrange
+      setup({ storedStep: 1, storedAction: 1 });
+      jasmine.clock().install();
+      try {
+        click('demo-repeat-action-btn');
+
+        // Act
+        jasmine.clock().tick(3000);
+        fixture.detectChanges();
+
+        // Assert
+        expect(q('demo-autofill-status')?.getAttribute('data-autofill')).toBe('no-app');
+        expect(text('demo-autofill-manual')).toContain('Llénalo a mano: Usuario');
+      } finally {
+        jasmine.clock().uninstall();
+      }
+    });
+
+    it('should show which app tab is visible and warn when it is the wrong one', () => {
+      // Arrange
+      setup({ storedStep: 2 });
+
+      // Assert
+      expect(text('demo-visible-tab')).toContain('Pestaña visible: ninguna');
+
+      // Act
+      receive({ type: 'demo-presence', tabId: 't1', visible: true, state: 'cliente', path: '/client/account' });
+
+      // Assert
+      expect(text('demo-visible-tab')).toBe('Pestaña visible: María · cambia a Tienda');
+
+      // Act
+      receive({ type: 'demo-presence', tabId: 't1', visible: false, state: 'cliente', path: '/client/account' });
+      receive({ type: 'demo-presence', tabId: 't2', visible: true, state: 'tienda', path: '/store/clients' });
+
+      // Assert
+      expect(text('demo-visible-tab')).toBe('Pestaña visible: Tienda');
+    });
+
+    it('should accept a signed-out tab on login screens and ask for one otherwise', () => {
+      // Arrange: login-tienda.perfiles opens /login, which needs a tab without session
+      setup({ storedStep: 1, storedAction: 0 });
+
+      // Act
+      receive({ type: 'demo-presence', tabId: 't1', visible: true, state: 'guest', path: '/login' });
+
+      // Assert
+      expect(text('demo-visible-tab')).toBe('Pestaña visible: Sin sesión');
+
+      // Act
+      receive({ type: 'demo-presence', tabId: 't1', visible: true, state: 'tienda', path: '/store/clients' });
+
+      // Assert
+      expect(text('demo-visible-tab')).toBe('Pestaña visible: Tienda · cambia a una pestaña sin sesión');
+    });
+
+    it('should call a signed-out tab "Sin sesión"', () => {
+      // Arrange
+      setup({ storedStep: 0 });
+
+      // Act
+      receive({ type: 'demo-presence', tabId: 't1', visible: true, state: 'guest', path: '/login' });
+
+      // Assert
+      expect(text('demo-visible-tab')).toBe('Pestaña visible: Sin sesión');
+    });
+
+    it('should render fields as label → value rows and the button to press', () => {
+      // Arrange / Act
+      setup({ storedStep: 1, storedAction: 1 });
+
+      // Assert
+      expect(text('demo-field-0')).toBe('Usuario → admin@donjose.pe');
+      expect(text('demo-field-1')).toBe('Contraseña → Secreta2026!');
+      expect(text('demo-press')).toBe('Pulsa «Iniciar sesión»');
+    });
+
+    it('should not run anything for the preparation window', () => {
+      // Arrange
+      setup();
+
+      // Act
+      next();
+
+      // Assert
+      expect(channel.sent('demo-run')).toEqual([]);
     });
   });
 
@@ -407,7 +826,7 @@ describe('DemoConsolePageComponent', () => {
       expect(localStorage.getItem(DEMO_KEY_STORAGE_KEY)).toBe('otra');
     });
 
-    it('should store a valid key, show the system date and enable restore buttons', () => {
+    it('should store a valid key, show the system date and time and enable restore buttons', () => {
       // Arrange
       setup();
       expect(q<HTMLButtonElement>('demo-reset-btn')?.disabled).toBeTrue();
@@ -426,6 +845,7 @@ describe('DemoConsolePageComponent', () => {
 
       // Assert
       expect(text('demo-system-date')).toBe('10/11/2026');
+      expect(text('demo-system-time')).toBe('· 09:05');
       expect(q<HTMLButtonElement>('demo-reset-btn')?.disabled).toBeFalse();
       expect(q('demo-key-message')).toBeNull();
     });
@@ -440,36 +860,37 @@ describe('DemoConsolePageComponent', () => {
       expect(q<HTMLButtonElement>('demo-repeat-btn')?.disabled).toBeTrue();
     });
 
-    it('should require confirmation before restoring and then POST restore and notify other tabs', () => {
+    it('should require confirmation before restoring, then POST restore, notify tabs and rewind the step', () => {
       // Arrange
-      setup({ key: true, storedStep: 2, checkpoints: ['paso-1', 'paso-2'] });
+      setup({ key: true, storedStep: 1, storedAction: 1, checkpoints: ['paso-1', 'paso-2'] });
 
       // Act
       click('demo-repeat-btn');
 
       // Assert: dialog states exactly what happens and nothing was sent yet
-      expect(text('demo-confirm-message')).toContain('paso-2');
-      expect(text('demo-confirm-message')).toContain('Cobrar una cuota');
-      httpMock.expectNone('/api/demo/checkpoints/paso-2/restore');
+      expect(text('demo-confirm-message')).toContain('paso-1');
+      expect(text('demo-confirm-message')).toContain('Entrar como la bodega');
+      httpMock.expectNone('/api/demo/checkpoints/paso-1/restore');
 
       // Act
       click('demo-confirm-accept');
       expect(q('demo-restoring')).not.toBeNull();
-      const req = httpMock.expectOne('/api/demo/checkpoints/paso-2/restore');
+      const req = httpMock.expectOne('/api/demo/checkpoints/paso-1/restore');
       expect(req.request.method).toBe('POST');
       req.flush({
-        restored: 'paso-2',
+        restored: 'paso-1',
         removedCheckpoints: [],
         status: statusBody(['paso-1', 'paso-2']),
       });
       fixture.detectChanges();
 
       // Assert
-      expect(syncSpy.notifyRestored).toHaveBeenCalledOnceWith('paso-2');
+      expect(syncSpy.notifyRestored).toHaveBeenCalledOnceWith('paso-1');
       expect(q('demo-restoring')).toBeNull();
       expect(text('demo-toast')).toBe(
         'Base restaurada. Si la app está en otro dispositivo, recárgala (F5).',
       );
+      expect(q('demo-action-0')?.getAttribute('aria-current')).toBe('step');
     });
 
     it('should not restore when the confirmation is cancelled', () => {
@@ -525,6 +946,7 @@ describe('DemoConsolePageComponent', () => {
       expect(syncSpy.notifyRestored).toHaveBeenCalledOnceWith('reset');
       expect(text('demo-step-counter')).toBe('Paso 1 de 3');
       expect(localStorage.getItem(DEMO_STEP_STORAGE_KEY)).toBe('1');
+      expect(localStorage.getItem(DEMO_ACTION_STORAGE_KEY)).toBe('0');
       expectCheckpointPut(1).flush(checkpointBody(1));
       fixture.detectChanges();
       expect(text('demo-toast')).toContain('Base restaurada');
@@ -549,7 +971,7 @@ describe('DemoConsolePageComponent', () => {
   });
 
   describe('Step rendering', () => {
-    it('should render login box with copy buttons, route, optional badge, mutates marker and chips', () => {
+    it('should render login box with copy buttons, route, badges, covers and minutes', () => {
       // Arrange
       setup({ storedStep: 1 });
       const writeText = spyOn(navigator.clipboard, 'writeText').and.returnValue(Promise.resolve());
@@ -561,10 +983,8 @@ describe('DemoConsolePageComponent', () => {
       expect(q('demo-step-optional')?.textContent).toContain('Opcional');
       expect(q('demo-step-mutates')).not.toBeNull();
       expect(el().querySelectorAll('[data-testid="demo-covers"] li').length).toBe(2);
-      expect(q('demo-if-asked')?.textContent).toContain('Es una demo con datos de prueba');
       expect(text('demo-step-minutes')).toBe('≈ 1 min');
-      expect(el().querySelectorAll('[data-testid="demo-actions"] li').length).toBe(2);
-      expect(text('demo-say')).toBe('“Credi digitaliza el cuaderno.”');
+      expect(el().querySelectorAll('[data-testid="demo-actions"] > li').length).toBe(2);
 
       // Act
       click('demo-copy-user');
@@ -572,6 +992,35 @@ describe('DemoConsolePageComponent', () => {
 
       // Assert
       expect(writeText.calls.allArgs()).toEqual([['admin@donjose.pe'], ['Secreta2026!']]);
+    });
+
+    it('should show DECIR with the step say and the action say, and MOSTRAR with the action figures', () => {
+      // Arrange / Act
+      setup({ storedStep: 1, storedAction: 0 });
+
+      // Assert
+      expect(text('demo-say')).toBe('“Credi digitaliza el cuaderno.”');
+      expect(text('demo-action-say')).toBe('“Hay tres perfiles.”');
+      expect(text('demo-show')).toBe('Perfiles: Tienda · Cliente · Admin.');
+
+      // Act: the second action has no figures of its own, so the step figures show
+      click('demo-action-1');
+
+      // Assert
+      expect(text('demo-action-say')).toBe('“Entro como la bodega.”');
+      expect(text('demo-show')).toBe('Fecha 10/11/2026');
+    });
+
+    it('should render Si preguntan as collapsible question and answer items', () => {
+      // Arrange / Act
+      setup({ storedStep: 1 });
+
+      // Assert
+      const item = q<HTMLDetailsElement>('demo-qa-0');
+      expect(item?.tagName).toBe('DETAILS');
+      expect(item?.querySelector('summary')?.textContent?.trim()).toBe('¿Es real?');
+      expect(item?.textContent).toContain('Es una demo con datos de prueba');
+      expect(item?.open).toBeFalse();
     });
 
     it('should render a step without optional fields', () => {
@@ -584,6 +1033,7 @@ describe('DemoConsolePageComponent', () => {
       expect(q('demo-step-login')).toBeNull();
       expect(q('demo-if-asked')).toBeNull();
       expect(q('demo-covers')).toBeNull();
+      expect(q('demo-action-say')).toBeNull();
       expect(q('demo-step-optional')).toBeNull();
       expect(q('demo-step-mutates')).toBeNull();
       expect(text('demo-show')).toBe('S/ 120.00');
@@ -596,11 +1046,60 @@ describe('DemoConsolePageComponent', () => {
       // Assert
       expect(q('demo-empty')).not.toBeNull();
       expect(q<HTMLButtonElement>('demo-next-btn')?.disabled).toBeTrue();
+      expect(q<HTMLButtonElement>('demo-prev-btn')?.disabled).toBeTrue();
+    });
+  });
+
+  describe('Glossary', () => {
+    it('should list the terms and filter them by term or definition ignoring accents', () => {
+      // Arrange
+      setup();
+      expect(el().querySelectorAll('[data-testid="demo-glossary-results"] li').length).toBe(2);
+
+      // Act
+      const search = q<HTMLInputElement>('demo-glossary-search');
+      if (search) {
+        search.value = 'imputacion';
+        search.dispatchEvent(new Event('input'));
+      }
+      fixture.detectChanges();
+
+      // Assert
+      const results = el().querySelectorAll('[data-testid="demo-glossary-results"] li');
+      expect(results.length).toBe(1);
+      expect(results[0].textContent).toContain('Imputación');
+
+      // Act
+      if (search) {
+        search.value = 'mora';
+        search.dispatchEvent(new Event('input'));
+      }
+      fixture.detectChanges();
+
+      // Assert: matches the definition
+      expect(text('demo-glossary-results')).toContain('Imputación');
+    });
+
+    it('should show the example and a message when nothing matches', () => {
+      // Arrange
+      setup();
+      expect(text('demo-glossary-results')).toContain('Ej.: María: S/ 143.19');
+
+      // Act
+      const search = q<HTMLInputElement>('demo-glossary-search');
+      if (search) {
+        search.value = 'zzzz';
+        search.dispatchEvent(new Event('input'));
+      }
+      fixture.detectChanges();
+
+      // Assert
+      expect(q('demo-glossary-empty')).not.toBeNull();
     });
   });
 
   describe('Full script view', () => {
-    it('should list every step and print through window.print', () => {
+    it('should list every step with actions, fields, say and questions, and print through window.print', () => {
       // Arrange
       setup();
       const printSpy = spyOn(window, 'print');
@@ -613,6 +1112,13 @@ describe('DemoConsolePageComponent', () => {
       STEPS.forEach((step, i) => {
         expect(q(`demo-full-step-${i}`)?.textContent).toContain(step.title);
       });
+      const login = text('demo-full-step-1');
+      expect(login).toContain('Usuario → admin@donjose.pe');
+      expect(login).toContain('Pulsa «Iniciar sesión»');
+      expect(login).toContain('Credi digitaliza el cuaderno.');
+      expect(login).toContain('Hay tres perfiles.');
+      expect(login).toContain('¿Es real?');
+      expect(login).toContain('Es una demo con datos de prueba');
 
       // Act
       click('demo-print-btn');

@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { DemoDriverService } from './core/demo/demo-driver.service';
 import { DemoSyncService } from './features/demo/demo-sync.service';
 
 /**
@@ -14,5 +15,6 @@ import { DemoSyncService } from './features/demo/demo-sync.service';
 export class AppComponent {
   constructor() {
     inject(DemoSyncService).listen();
+    inject(DemoDriverService).start();
   }
 }

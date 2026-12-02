@@ -1,13 +1,18 @@
 /**
- * Integrity checks for the presenter script so edits to DEMO_SCRIPT cannot break the console.
+ * Integrity checks for the presenter script, its autofill automation and the glossary so edits
+ * cannot break the console or the driver.
  */
+import { DEMO_AUTOMATION } from './demo-automation';
+import { DEMO_GLOSSARY } from './demo-glossary';
 import { DEMO_SCRIPT } from './demo-script';
 import { DemoWindow } from './demo-script.model';
 
 const KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const WINDOWS: readonly DemoWindow[] = ['preparacion', 'tienda', 'cliente', 'admin'];
+/** Commit buttons that only the presenter may press. */
+const COMMIT_TESTID = /(submit|save|confirm|generate|settle|recalculate|calculate|pdf|print)/;
 
-function isFilled(value: string): boolean {
+function isFilled(value: string | undefined): boolean {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
@@ -16,7 +21,7 @@ describe('DEMO_SCRIPT integrity', () => {
     expect(DEMO_SCRIPT.length).toBeGreaterThan(0);
   });
 
-  it('should use unique kebab-case ids', () => {
+  it('should use unique kebab-case step ids', () => {
     const ids = DEMO_SCRIPT.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
     ids.forEach((id) => expect(KEBAB_CASE.test(id)).withContext(`id "${id}"`).toBeTrue());
@@ -30,16 +35,35 @@ describe('DEMO_SCRIPT integrity', () => {
         expect(isFilled(step.say)).withContext('say').toBeTrue();
       });
 
-      it('should have non-empty actions and show lists with filled entries', () => {
-        expect(step.actions.length).withContext('actions').toBeGreaterThan(0);
-        expect(step.show.length).withContext('show').toBeGreaterThan(0);
-        step.actions.forEach((a) => expect(isFilled(a)).withContext('action').toBeTrue());
+      it('should have a positive duration and a known window', () => {
+        expect(step.minutes).toBeGreaterThan(0);
+        expect(WINDOWS).toContain(step.window);
+      });
+
+      it('should have a non-empty show list', () => {
+        expect(step.show.length).toBeGreaterThan(0);
         step.show.forEach((s) => expect(isFilled(s)).withContext('show item').toBeTrue());
       });
 
-      it('should have positive suggested minutes and a known window', () => {
-        expect(step.minutes).toBeGreaterThan(0);
-        expect(WINDOWS).toContain(step.window);
+      it('should have unique kebab-case action ids with non-empty text', () => {
+        expect(step.actions.length).withContext('actions').toBeGreaterThan(0);
+        const ids = step.actions.map((a) => a.id);
+        expect(new Set(ids).size).withContext('unique action ids').toBe(ids.length);
+        step.actions.forEach((a) => {
+          expect(KEBAB_CASE.test(a.id)).withContext(`action id "${a.id}"`).toBeTrue();
+          expect(isFilled(a.do)).withContext(`${a.id}.do`).toBeTrue();
+          if (a.say !== undefined) {
+            expect(isFilled(a.say)).withContext(`${a.id}.say`).toBeTrue();
+          }
+          if (a.press !== undefined) {
+            expect(isFilled(a.press)).withContext(`${a.id}.press`).toBeTrue();
+          }
+          (a.show ?? []).forEach((s) => expect(isFilled(s)).withContext(`${a.id}.show`).toBeTrue());
+          (a.fields ?? []).forEach((f) => {
+            expect(isFilled(f.label)).withContext(`${a.id} field label`).toBeTrue();
+            expect(isFilled(f.value)).withContext(`${a.id} field value`).toBeTrue();
+          });
+        });
       });
 
       it('should use an absolute route when present', () => {
@@ -48,15 +72,105 @@ describe('DEMO_SCRIPT integrity', () => {
         }
       });
 
-      it('should have complete login data and filled optional lists when present', () => {
+      it('should have complete login data and filled questions when present', () => {
         if (step.login) {
           expect(isFilled(step.login.profile)).toBeTrue();
           expect(isFilled(step.login.user)).toBeTrue();
           expect(isFilled(step.login.password)).toBeTrue();
         }
-        (step.ifAsked ?? []).forEach((a) => expect(isFilled(a)).toBeTrue());
+        (step.ifAsked ?? []).forEach((qa) => {
+          expect(isFilled(qa.q)).withContext('question').toBeTrue();
+          expect(isFilled(qa.a)).withContext('answer').toBeTrue();
+        });
         (step.covers ?? []).forEach((c) => expect(isFilled(c)).toBeTrue());
       });
+    });
+  });
+});
+
+describe('DEMO_AUTOMATION integrity', () => {
+  const scriptKeys = new Set(
+    DEMO_SCRIPT.flatMap((step) => step.actions.map((action) => `${step.id}.${action.id}`)),
+  );
+
+  it('should only reference actions that exist in the script', () => {
+    Object.keys(DEMO_AUTOMATION).forEach((key) =>
+      expect(scriptKeys.has(key)).withContext(`automation key "${key}"`).toBeTrue(),
+    );
+  });
+
+  it('should automate every action that has fields', () => {
+    DEMO_SCRIPT.forEach((step) =>
+      step.actions
+        .filter((a) => (a.fields ?? []).length > 0)
+        .forEach((a) =>
+          expect(DEMO_AUTOMATION[`${step.id}.${a.id}`])
+            .withContext(`${step.id}.${a.id} has fields`)
+            .toBeDefined(),
+        ),
+    );
+  });
+
+  it('should not automate the preparation window', () => {
+    DEMO_SCRIPT.filter((s) => s.window === 'preparacion').forEach((step) =>
+      step.actions.forEach((a) =>
+        expect(DEMO_AUTOMATION[`${step.id}.${a.id}`]).withContext(a.id).toBeUndefined(),
+      ),
+    );
+  });
+
+  it('should have well-formed ops that only fill known fields and never click commit buttons', () => {
+    DEMO_SCRIPT.forEach((step) =>
+      step.actions.forEach((action) => {
+        const key = `${step.id}.${action.id}`;
+        const ops = DEMO_AUTOMATION[key];
+        if (!ops) {
+          return;
+        }
+        expect(ops.length).withContext(key).toBeGreaterThan(0);
+        const labels = new Set((action.fields ?? []).map((f) => f.label));
+        ops.forEach((op) => {
+          if (op.op === 'navigate') {
+            expect(op.url.startsWith('/')).withContext(`${key} navigate ${op.url}`).toBeTrue();
+          }
+          if ('testid' in op) {
+            expect(isFilled(op.testid)).withContext(`${key} testid`).toBeTrue();
+          }
+          if ('field' in op && op.field !== undefined) {
+            expect(labels.has(op.field)).withContext(`${key} field "${op.field}"`).toBeTrue();
+          }
+          if (op.op === 'click') {
+            expect(COMMIT_TESTID.test(op.testid)).withContext(`${key} clicks ${op.testid}`).toBeFalse();
+          }
+          if (op.op === 'fill' || op.op === 'select') {
+            expect(isFilled(op.value)).withContext(`${key} value`).toBeTrue();
+          }
+        });
+      }),
+    );
+  });
+
+  it('should keep Recordar sesión unchecked in every login automation', () => {
+    ['login-tienda.credenciales', 'portal-maria.credenciales', 'admin-sistema.login'].forEach((key) => {
+      const ops = DEMO_AUTOMATION[key];
+      expect(ops).withContext(key).toBeDefined();
+      expect(ops.some((o) => o.op === 'check' && o.testid === 'login-remember-checkbox' && !o.checked))
+        .withContext(key)
+        .toBeTrue();
+    });
+  });
+});
+
+describe('DEMO_GLOSSARY integrity', () => {
+  it('should have unique terms with a definition', () => {
+    const terms = DEMO_GLOSSARY.map((t) => t.term.trim().toLowerCase());
+    expect(new Set(terms).size).toBe(terms.length);
+    DEMO_GLOSSARY.forEach((t) => {
+      expect(isFilled(t.term)).toBeTrue();
+      expect(isFilled(t.definition)).withContext(t.term).toBeTrue();
+      if (t.example !== undefined) {
+        expect(isFilled(t.example)).withContext(`${t.term} example`).toBeTrue();
+      }
     });
   });
 });

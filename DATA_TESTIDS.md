@@ -685,3 +685,25 @@ File: `src/app/features/client/client-payments-page.component.ts`
 | `client-payment-footer-close-btn` | Footer "Cerrar" receipt modal button |
 
 Contextual help `fieldKey` value: `client-payments-info`.
+
+## Screen 12: Presenter Console (`/demo`)
+
+Used on the presenter's second screen; drives the app tabs through the `credi-demo` BroadcastChannel.
+
+| data-testid | Element |
+|---|---|
+| `demo-server-pill`, `demo-wake-btn` | Server status and wake button |
+| `demo-system-date`, `demo-system-time`, `demo-system-clock` | System date and time from `/api/demo/status` |
+| `demo-key-btn`, `demo-key-dialog`, `demo-key-input`, `demo-key-save`, `demo-key-cancel`, `demo-key-remove`, `demo-key-message` | Demo key dialog |
+| `demo-list-btn`, `demo-list-panel`, `demo-list-close`, `demo-progress`, `demo-progress-text` | Step list and progress |
+| `demo-step-card`, `demo-step-counter`, `demo-step-title`, `demo-step-section`, `demo-step-window`, `demo-step-route`, `demo-step-minutes`, `demo-step-optional`, `demo-step-mutates`, `demo-covers` | Current step |
+| `demo-step-login`, `demo-login-user`, `demo-login-password`, `demo-copy-user`, `demo-copy-password` | Step login credentials |
+| `demo-actions`, `demo-action-<i>`, `demo-current-action`, `demo-fields`, `demo-field-<j>`, `demo-press` | Actions, fields to load and button to press |
+| `demo-autofill-status`, `demo-autofill-manual`, `demo-visible-tab`, `demo-repeat-action-btn`, `demo-repeat-action-inline` | Autofill result, manual fallback, visible app tab, re-run action |
+| `demo-say`, `demo-action-say`, `demo-show`, `demo-if-asked`, `demo-qa-<i>` | DECIR, MOSTRAR and "Si preguntan" |
+| `demo-glossary`, `demo-glossary-search`, `demo-glossary-results`, `demo-glossary-empty` | Glossary search |
+| `demo-prev-btn`, `demo-next-btn`, `demo-repeat-btn`, `demo-reset-btn`, `demo-timer` | Bottom bar |
+| `demo-confirm-dialog`, `demo-confirm-message`, `demo-confirm-accept`, `demo-confirm-cancel`, `demo-restoring`, `demo-restore-hint`, `demo-toast` | Restore confirmation and feedback |
+| `demo-full-script`, `demo-view-toggle`, `demo-print-btn`, `demo-status-line`, `demo-header`, `demo-empty` | Full script view, print and layout |
+
+Clients form: `client-rates-section` wraps "Tasas pactadas" (autofill scroll target).

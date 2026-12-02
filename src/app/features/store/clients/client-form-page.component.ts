@@ -469,7 +469,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
             </section>
 
             <!-- Block 3: Tasas pactadas -->
-            <section class="credi-card p-5 space-y-4">
+            <section class="credi-card p-5 space-y-4" data-testid="client-rates-section">
               <div class="flex items-center gap-2.5">
                 <span class="w-6 h-6 rounded-full bg-emerald-soft text-emerald text-xs font-extrabold inline-flex items-center justify-center">
                   3

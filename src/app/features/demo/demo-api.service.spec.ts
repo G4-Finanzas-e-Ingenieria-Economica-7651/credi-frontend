@@ -116,7 +116,10 @@ describe('DemoApiService', () => {
     });
 
     it('should build checkpoint names from the step index', () => {
-      // Arrange / Act / Assert
+      // Arrange: afterEach verifies the HTTP mock, so the module must be configured (test order is random)
+      setup();
+
+      // Act / Assert
       expect(demoCheckpointName(7)).toBe('paso-7');
     });
   });
