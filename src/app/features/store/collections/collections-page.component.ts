@@ -21,6 +21,7 @@ import {
   formatDateTimeDDMMYYYY,
   formatRatePercent,
 } from '../../../core/utils/format.util';
+import { isValidDigitalOperationNumber } from '../../../core/validators/credi-validators';
 import {
   buildPaymentReceiptWhatsAppMessage,
   buildWhatsAppUrl,
@@ -660,14 +661,16 @@ import {
                     <input
                       id="collections-op-input"
                       type="text"
-                      maxlength="30"
+                      maxlength="40"
                       [ngModel]="operationNumber()"
                       (ngModelChange)="operationNumber.set($event); submitError.set(null)"
+                      [attr.aria-invalid]="submitError() ? 'true' : null"
                       placeholder="OP-778219"
                       data-testid="collections-operation-input"
                       class="credi-input tabular-nums"
+                      [class.border-danger]="!!submitError()"
                     />
-                    <p class="text-xs text-muted mt-1">Obligatorio en Yape/Plin y POS.</p>
+                    <p class="text-xs text-muted mt-1">Obligatorio en Yape/Plin y POS (4 a 40 caracteres).</p>
                   </div>
                 }
               </div>
@@ -1028,7 +1031,7 @@ import {
                             <input
                               id="collections-early-op-input"
                               type="text"
-                              maxlength="30"
+                              maxlength="40"
                               required
                               [ngModel]="earlyOperationNumber()"
                               (ngModelChange)="earlyOperationNumber.set($event); earlyError.set(null)"
@@ -1037,9 +1040,10 @@ import {
                               placeholder="OP-778219"
                               data-testid="collections-early-operation-input"
                               class="credi-input tabular-nums"
+                              [class.border-danger]="!!earlyError()"
                             />
                             <p id="collections-early-op-help" class="text-[11px] text-muted mt-1">
-                              Obligatorio para Yape/Plin o POS.
+                              Obligatorio para Yape/Plin o POS (4 a 40 caracteres).
                             </p>
                           </div>
                         }
@@ -1336,11 +1340,19 @@ export class CollectionsPageComponent implements OnInit {
     }
     const method = this.selectedMethod();
     const op = this.operationNumber().trim();
-    if ((method === 'YAPE_PLIN' || method === 'POS') && !op) {
-      this.submitError.set(
-        'Ingresa el número de operación para cobros con Yape/Plin o POS.',
-      );
-      return;
+    if (method === 'YAPE_PLIN' || method === 'POS') {
+      if (!op) {
+        this.submitError.set(
+          'Ingresa el número de operación para cobros con Yape/Plin o POS.',
+        );
+        return;
+      }
+      if (!isValidDigitalOperationNumber(op)) {
+        this.submitError.set(
+          'El número de operación debe tener entre 4 y 40 caracteres (letras, números o guion, ej. OP-778219).',
+        );
+        return;
+      }
     }
 
     this.submitting.set(true);
@@ -1413,11 +1425,19 @@ export class CollectionsPageComponent implements OnInit {
   public confirmEarlySettlement(option: EarlySettlementOption): void {
     const method = this.earlyMethod();
     const op = this.earlyOperationNumber().trim();
-    if ((method === 'YAPE_PLIN' || method === 'POS') && !op) {
-      this.earlyError.set(
-        'Ingresa el número de operación para liquidaciones con Yape/Plin o POS.',
-      );
-      return;
+    if (method === 'YAPE_PLIN' || method === 'POS') {
+      if (!op) {
+        this.earlyError.set(
+          'Ingresa el número de operación para liquidaciones con Yape/Plin o POS.',
+        );
+        return;
+      }
+      if (!isValidDigitalOperationNumber(op)) {
+        this.earlyError.set(
+          'El número de operación debe tener entre 4 y 40 caracteres (letras, números o guion, ej. OP-778219).',
+        );
+        return;
+      }
     }
 
     this.submittingEarly.set(true);

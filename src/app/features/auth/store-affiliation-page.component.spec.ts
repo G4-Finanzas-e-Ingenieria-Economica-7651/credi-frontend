@@ -255,6 +255,10 @@ describe('StoreAffiliationPageComponent', () => {
       });
 
       // Act
+      component.affiliationForm.patchValue({
+        ownerFullName: 'Rosa 123',
+        phone: '+51 987 654 321sasd',
+      });
       component.submitAffiliation();
       fixture.detectChanges();
       tick();
@@ -265,6 +269,12 @@ describe('StoreAffiliationPageComponent', () => {
       const legalInput = fixture.nativeElement.querySelector(
         '[data-testid="affiliation-legal-name-input"]',
       ) as HTMLInputElement;
+      const ownerNameErr = fixture.nativeElement.querySelector(
+        '[data-testid="affiliation-owner-name-error"]',
+      ) as HTMLElement;
+      const phoneErr = fixture.nativeElement.querySelector(
+        '[data-testid="affiliation-phone-error"]',
+      ) as HTMLElement;
       const formErrorEl = fixture.nativeElement.querySelector(
         '[data-testid="affiliation-form-error"]',
       ) as HTMLElement;
@@ -273,6 +283,8 @@ describe('StoreAffiliationPageComponent', () => {
       expect(formErrorEl.textContent).toContain('Revisa los campos marcados');
       expect(rucInput.getAttribute('aria-invalid')).toBe('true');
       expect(legalInput.getAttribute('aria-invalid')).toBe('true');
+      expect(ownerNameErr.textContent).toContain('solo letras');
+      expect(phoneErr.textContent).toContain('celular peruano válido');
       expect(document.activeElement).toBe(rucInput);
       httpMock.expectNone(`${environment.apiUrl}/public/affiliations`);
     }));

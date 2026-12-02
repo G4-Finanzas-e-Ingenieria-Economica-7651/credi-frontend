@@ -74,7 +74,7 @@ import { formatShortDateDDMM } from '../../../shared/utils/ops-format.util';
                   [ngModel]="selectedCycle()"
                   (ngModelChange)="onCycleChange($event)"
                   data-testid="cutoffs-cycle-select"
-                  class="credi-input font-semibold tabular-nums"
+                  class="credi-input w-full min-w-0 pr-8 font-semibold tabular-nums"
                 >
                   @for (cycle of cycleOptions(); track cycle) {
                     <option [value]="cycle">{{ formatCycleLabel(cycle, data) }}</option>
@@ -597,18 +597,17 @@ export class CutoffsPageComponent implements OnInit {
   }
 
   /**
-   * Formats a cycle ISO option into readable Peruvian date/time text.
+   * Formats a cycle ISO option into compact Peruvian date/time text without clipping.
    *
    * @param cycle Cycle ISO string.
-   * @param overview Current overview payload for matching payment due date.
+   * @param overview Current overview payload for matching payment due date and list count.
    * @returns Formatted dropdown option label.
    */
   public formatCycleLabel(cycle: string, overview: CutoffOverview): string {
-    const dt = formatDateTimeDDMMYYYY(cycle);
-    if (cycle === overview.cycleDateTime && overview.paymentDueDate) {
-      return `${dt} · pago ${formatDateDDMMYYYY(overview.paymentDueDate)}`;
+    if (overview.generatedListsCount > 0 && cycle === overview.cycleDateTime && overview.paymentDueDate) {
+      return `${formatDateDDMMYYYY(cycle)} · pago ${formatShortDateDDMM(overview.paymentDueDate)}`;
     }
-    return dt;
+    return formatDateTimeDDMMYYYY(cycle);
   }
 
   /**

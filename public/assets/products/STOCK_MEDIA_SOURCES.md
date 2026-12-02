@@ -41,3 +41,6 @@ All product thumbnails in `frontend/public/assets/products/` are genuine photogr
 | `cafe-pasado.jpg` | Café pasado 1 L | Bebidas | 405x720 | 50279 | Wikimedia Commons | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Gradiations_on_Coffee_Carafe.jpg |
 | `bizcocho-chancay.jpg` | Bizcocho chancay tradicional | Panadería | 455x720 | 185941 | Wikimedia Commons | CC0 | https://commons.wikimedia.org/wiki/File:Bizcochos_Noel_de_Lerma.jpg |
 | `default-product.jpg` | Canasta de tienda (respaldo) | Otros | 640x533 | 85675 | Wikimedia Commons | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:The_Grocery_Basket,_Bradford-on-Avon_-_geograph.org.uk_-_3436547.jpg |
+| `licuadora-oster.jpg` | Licuadora Oster 600W | Otros | 800x800 | 52351 | Generated Studio Asset (Credi) | Project asset (academic demo) | local://assets/products/licuadora-oster.jpg |
+| `cocina-mesa-4h.jpg` | Cocina de Mesa 4 Hornillas | Otros | 800x800 | 65439 | Generated Studio Asset (Credi) | Project asset (academic demo) | local://assets/products/cocina-mesa-4h.jpg |
+| `frigobar-93l.jpg` | Frigobar 93 L puerta reversible | Otros | 800x800 | 37045 | Generated Studio Asset (Credi) | Project asset (academic demo) | local://assets/products/frigobar-93l.jpg |

@@ -19,7 +19,12 @@ import {
   toDecimalRate,
   toPercentRate,
 } from '../../../core/utils/format.util';
-import { documentNumberValidator } from '../../../core/validators/credi-validators';
+import {
+  documentNumberValidator,
+  personNameValidator,
+  peruvianPhoneValidator,
+  usernameValidator,
+} from '../../../core/validators/credi-validators';
 import { FieldHelpComponent } from '../../../shared/components/field-help/field-help.component';
 import { OutlineIconComponent } from '../../../shared/components/outline-icon/outline-icon.component';
 import { ShellLayoutComponent } from '../../../shared/components/shell-layout/shell-layout.component';
@@ -163,9 +168,11 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
 
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label for="client-doc-type" class="block text-sm font-semibold text-ink mb-1">
-                    Tipo <span class="text-danger">*</span>
-                  </label>
+                  <div class="min-h-[28px] flex items-center justify-between mb-1">
+                    <label for="client-doc-type" class="text-sm font-semibold text-ink">
+                      Tipo <span class="text-danger">*</span>
+                    </label>
+                  </div>
                   <select
                     id="client-doc-type"
                     formControlName="documentType"
@@ -179,25 +186,25 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                 </div>
 
                 <div class="sm:col-span-2">
-                  <div class="flex items-center justify-between mb-1">
+                  <div class="min-h-[28px] flex items-center justify-between mb-1">
                     <label for="client-doc-number" class="text-sm font-semibold text-ink">
                       DNI / CE <span class="text-danger">*</span>
                     </label>
                     <app-field-help
                       title="DNI / CE"
-                      description="DNI de 8 dígitos o carné de extranjería. No puede repetirse en tu tienda."
+                      description="DNI de 8 dígitos, CE de 9 a 12 caracteres alfanuméricos u Otro de 6 a 20 caracteres. No puede repetirse en tu tienda."
                       fieldKey="client-dni"
                     />
                   </div>
                   <input
                     id="client-doc-number"
                     type="text"
-                    maxlength="20"
+                    [attr.maxlength]="docNumberMaxLength()"
                     required
                     [attr.inputmode]="form.controls.documentType.value === 'DNI' ? 'numeric' : 'text'"
                     autocomplete="off"
                     formControlName="documentNumber"
-                    placeholder="72819043"
+                    [placeholder]="docNumberPlaceholder()"
                     data-testid="client-doc-number-input"
                     [attr.aria-invalid]="showError('documentNumber') ? 'true' : 'false'"
                     [attr.aria-describedby]="showError('documentNumber') ? 'client-doc-number-error' : null"
@@ -216,7 +223,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <div class="flex items-center justify-between mb-1">
+                  <div class="min-h-[28px] flex items-center justify-between mb-1">
                     <label for="client-first-name" class="text-sm font-semibold text-ink">
                       Nombres <span class="text-danger">*</span>
                     </label>
@@ -243,7 +250,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                   />
                   @if (showError('firstName')) {
                     <p id="client-first-name-error" class="text-xs text-danger mt-1" data-testid="client-first-name-error">
-                      Error: ingresa los nombres del cliente.
+                      {{ personNameErrorMessage('firstName', 'los nombres') }}
                     </p>
                   } @else {
                     <p class="text-xs text-muted mt-1">Igual que en su documento.</p>
@@ -251,9 +258,11 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                 </div>
 
                 <div>
-                  <label for="client-last-name" class="block text-sm font-semibold text-ink mb-1">
-                    Apellidos <span class="text-danger">*</span>
-                  </label>
+                  <div class="min-h-[28px] flex items-center justify-between mb-1">
+                    <label for="client-last-name" class="text-sm font-semibold text-ink">
+                      Apellidos <span class="text-danger">*</span>
+                    </label>
+                  </div>
                   <input
                     id="client-last-name"
                     type="text"
@@ -271,14 +280,14 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                   />
                   @if (showError('lastName')) {
                     <p id="client-last-name-error" class="text-xs text-danger mt-1" data-testid="client-last-name-error">
-                      Error: ingresa los apellidos del cliente.
+                      {{ personNameErrorMessage('lastName', 'los apellidos') }}
                     </p>
                   }
                 </div>
               </div>
 
               <div>
-                <div class="flex items-center justify-between mb-1">
+                <div class="min-h-[28px] flex items-center justify-between mb-1">
                   <label for="client-phone" class="text-sm font-semibold text-ink">
                     Celular / WhatsApp <span class="text-danger">*</span>
                   </label>
@@ -305,7 +314,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                 />
                 @if (showError('phone')) {
                   <p id="client-phone-error" class="text-xs text-danger mt-1" data-testid="client-phone-error">
-                    Error: ingresa un celular válido (mínimo 9 caracteres).
+                    {{ phoneErrorMessage() }}
                   </p>
                 } @else {
                   <p class="text-xs text-muted mt-1">Recibirá su lista de pago aquí.</p>
@@ -365,7 +374,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                 />
                 @if (showError('username')) {
                   <p id="client-username-error" class="text-xs text-danger mt-1" data-testid="client-username-error">
-                    Error: ingresa el usuario del portal para el cliente.
+                    {{ usernameErrorMessage() }}
                   </p>
                 } @else {
                   <p class="text-xs text-muted mt-1">
@@ -386,7 +395,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <div class="flex items-center justify-between mb-1">
+                  <div class="min-h-[28px] flex items-center justify-between mb-1">
                     <label for="client-currency" class="text-sm font-semibold text-ink">
                       Moneda <span class="text-danger">*</span>
                     </label>
@@ -409,7 +418,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                 </div>
 
                 <div>
-                  <div class="flex items-center justify-between mb-1">
+                  <div class="min-h-[28px] flex items-center justify-between mb-1">
                     <label for="client-limit" class="text-sm font-semibold text-ink">
                       Línea <span class="text-danger">*</span>
                     </label>
@@ -530,7 +539,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <div class="flex items-center justify-between mb-1">
+                    <div class="min-h-[28px] flex items-center justify-between mb-1">
                       <label for="client-comp-period" class="text-sm font-semibold text-ink">Plazo</label>
                       <app-field-help
                         title="Plazo de la tasa compensatoria"
@@ -555,13 +564,13 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                   </div>
 
                   <div>
-                    <div class="flex items-center justify-between mb-1">
+                    <div class="min-h-[28px] flex items-center justify-between mb-1">
                       <label for="client-comp-value" class="text-sm font-semibold text-ink">
                         Valor (%) <span class="text-danger">*</span>
                       </label>
                       <app-field-help
                         title="Tasa compensatoria"
-                        description="Costo por usar el crédito. Con 18.50 % TEA, el sistema obtiene TEM = 1.4245748 %. Al guardar se valida que la TEA no supere el tope BCRP vigente."
+                        description="Costo por usar el crédito. Con 18.50% TEA, el sistema obtiene TEM = 1.4245748%. Al guardar se valida que la TEA no supere el tope BCRP vigente."
                         fieldKey="client-comp-value"
                       />
                     </div>
@@ -666,7 +675,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <div class="flex items-center justify-between mb-1">
+                    <div class="min-h-[28px] flex items-center justify-between mb-1">
                       <label for="client-mora-type" class="text-sm font-semibold text-ink">Tipo</label>
                       <app-field-help
                         title="Tipo de tasa moratoria"
@@ -688,7 +697,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                   </div>
 
                   <div>
-                    <div class="flex items-center justify-between mb-1">
+                    <div class="min-h-[28px] flex items-center justify-between mb-1">
                       <label for="client-mora-period" class="text-sm font-semibold text-ink">Plazo</label>
                       <app-field-help
                         title="Plazo de la tasa moratoria"
@@ -715,7 +724,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <div class="flex items-center justify-between mb-1">
+                    <div class="min-h-[28px] flex items-center justify-between mb-1">
                       <label for="client-mora-cap" class="text-sm font-semibold text-ink">Capitalización</label>
                       <app-field-help
                         title="Capitalización (moratoria)"
@@ -751,13 +760,13 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                   </div>
 
                   <div>
-                    <div class="flex items-center justify-between mb-1">
+                    <div class="min-h-[28px] flex items-center justify-between mb-1">
                       <label for="client-mora-value" class="text-sm font-semibold text-ink">
                         Valor (%) <span class="text-danger">*</span>
                       </label>
                       <app-field-help
                         title="Valor de la tasa moratoria"
-                        description="Máximo: el tope de tasa moratoria del BCRP (15 % de la compensatoria máxima)."
+                        description="Máximo: el tope de tasa moratoria del BCRP (15% de la compensatoria máxima)."
                         fieldKey="client-mora-value"
                       />
                     </div>
@@ -821,7 +830,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <div class="flex items-center justify-between mb-1">
+                  <div class="min-h-[28px] flex items-center justify-between mb-1">
                     <label for="client-cutoff-day" class="text-sm font-semibold text-ink">
                       Día de corte <span class="text-danger">*</span>
                     </label>
@@ -845,7 +854,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                 </div>
 
                 <div>
-                  <div class="flex items-center justify-between mb-1">
+                  <div class="min-h-[28px] flex items-center justify-between mb-1">
                     <label for="client-cutoff-time" class="text-sm font-semibold text-ink">
                       Hora de corte <span class="text-danger">*</span>
                     </label>
@@ -1001,11 +1010,11 @@ export class ClientFormPageComponent implements OnInit {
   public readonly form = this.fb.nonNullable.group({
     documentType: ['DNI' as DocumentType, [Validators.required]],
     documentNumber: ['', [Validators.required, Validators.maxLength(20), documentNumberValidator('documentType')]],
-    firstName: ['', [Validators.required, Validators.maxLength(100)]],
-    lastName: ['', [Validators.required, Validators.maxLength(120)]],
-    phone: ['', [Validators.required, Validators.minLength(9), Validators.maxLength(20)]],
+    firstName: ['', [Validators.required, personNameValidator(), Validators.maxLength(100)]],
+    lastName: ['', [Validators.required, personNameValidator(), Validators.maxLength(120)]],
+    phone: ['', [Validators.required, peruvianPhoneValidator(), Validators.maxLength(20)]],
     address: ['', [Validators.maxLength(250)]],
-    username: ['', [Validators.required, Validators.maxLength(120)]],
+    username: ['', [Validators.required, usernameValidator(), Validators.maxLength(120)]],
     currency: ['PEN' as CurrencyCode, [Validators.required]],
     creditLimit: [500, [Validators.required, Validators.min(0.01)]],
     maxInstallments: [3, [Validators.required, Validators.min(1), Validators.max(12)]],
@@ -1130,6 +1139,38 @@ export class ClientFormPageComponent implements OnInit {
   }
 
   /**
+   * Returns dynamic maxlength attribute matching active documentType backend limits.
+   *
+   * @returns 8 for DNI, 12 for CE, 20 for OTRO.
+   */
+  public docNumberMaxLength(): number {
+    const docType = this.form.controls.documentType.value;
+    if (docType === 'DNI') {
+      return 8;
+    }
+    if (docType === 'CE') {
+      return 12;
+    }
+    return 20;
+  }
+
+  /**
+   * Returns a representative placeholder matching the selected document type.
+   *
+   * @returns Placeholder sample text.
+   */
+  public docNumberPlaceholder(): string {
+    const docType = this.form.controls.documentType.value;
+    if (docType === 'DNI') {
+      return '72819043';
+    }
+    if (docType === 'CE') {
+      return '001234567';
+    }
+    return 'AB-123456';
+  }
+
+  /**
    * Returns explicit Spanish validation feedback for documentNumber based on documentType.
    *
    * @returns Validation error message string.
@@ -1139,10 +1180,55 @@ export class ClientFormPageComponent implements OnInit {
     if (ctrl.hasError('required')) {
       return 'Error: ingresa el número de documento del cliente.';
     }
-    if (this.form.controls.documentType.value === 'DNI') {
+    const docType = this.form.controls.documentType.value;
+    if (docType === 'DNI') {
       return 'Error: el DNI debe tener exactamente 8 dígitos numéricos.';
     }
-    return 'Error: el documento debe tener entre 8 y 20 caracteres alfanuméricos.';
+    if (docType === 'CE') {
+      return 'Error: el Carné de Extranjería debe tener entre 9 y 12 caracteres alfanuméricos.';
+    }
+    return 'Error: el documento debe tener entre 6 y 20 caracteres (letras, números o guion).';
+  }
+
+  /**
+   * Returns explicit Spanish validation feedback for person name or surname controls.
+   *
+   * @param controlName Name of the form control ('firstName' | 'lastName').
+   * @param fieldLabel Readable field label for required copy.
+   * @returns Validation error message string.
+   */
+  public personNameErrorMessage(controlName: 'firstName' | 'lastName', fieldLabel: string): string {
+    const ctrl = this.form.controls[controlName];
+    if (ctrl.hasError('required')) {
+      return `Error: ingresa ${fieldLabel} del cliente.`;
+    }
+    return `Error: ${fieldLabel} solo pueden contener letras, espacios, apóstrofe, punto o guion.`;
+  }
+
+  /**
+   * Returns explicit Spanish validation feedback for Peruvian mobile phone numbers.
+   *
+   * @returns Validation error message string.
+   */
+  public phoneErrorMessage(): string {
+    const ctrl = this.form.controls.phone;
+    if (ctrl.hasError('required')) {
+      return 'Error: ingresa el celular / WhatsApp del cliente.';
+    }
+    return 'Error: ingresa un celular peruano válido (ej. 987654321 o +51 987 654 321).';
+  }
+
+  /**
+   * Returns explicit Spanish validation feedback for the client portal username.
+   *
+   * @returns Validation error message string.
+   */
+  public usernameErrorMessage(): string {
+    const ctrl = this.form.controls.username;
+    if (ctrl.hasError('required')) {
+      return 'Error: ingresa el usuario del portal para el cliente.';
+    }
+    return 'Error: el usuario debe tener entre 3 y 120 caracteres válidos (letras, números, ., _, @ o -).';
   }
 
   /**

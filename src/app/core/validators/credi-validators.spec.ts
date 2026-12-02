@@ -7,8 +7,14 @@ import {
   creditPriceGteCashPriceValidator,
   digitalPaymentOperationValidator,
   documentNumberValidator,
+  isValidDigitalOperationNumber,
+  personNameValidator,
+  peruvianPhoneValidator,
+  productCodeValidator,
   rateCapValidator,
   rucValidator,
+  trimmedNonBlankValidator,
+  usernameValidator,
 } from './credi-validators';
 
 describe('Credi Production Validators', () => {
@@ -19,7 +25,7 @@ describe('Credi Production Validators', () => {
   });
 
   describe('GoodPathTests', () => {
-    it('should accept valid 11-digit RUC, 8-digit DNI, and alphanumeric CE documents', () => {
+    it('should accept valid 11-digit RUC, 8-digit DNI, 9-12 alphanumeric CE, and 6-20 alphanumeric/hyphen OTRO documents', () => {
       // Arrange
       const form = fb.group({
         ruc: ['20123456789', [Validators.required, rucValidator()]],
@@ -30,16 +36,41 @@ describe('Credi Production Validators', () => {
         documentType: ['CE', [Validators.required]],
         documentNumber: ['CE00123456', [Validators.required, documentNumberValidator()]],
       });
+      const otroForm = fb.group({
+        documentType: ['OTRO', [Validators.required]],
+        documentNumber: ['AB-123456', [Validators.required, documentNumberValidator()]],
+      });
 
       // Act
       const storeValid = form.valid;
       const ceValid = ceForm.valid;
+      const otroValid = otroForm.valid;
 
       // Assert
       expect(storeValid).toBeTrue();
       expect(ceValid).toBeTrue();
+      expect(otroValid).toBeTrue();
       expect(form.get('ruc')?.errors).toBeNull();
       expect(form.get('documentNumber')?.errors).toBeNull();
+    });
+
+    it('should accept valid Peruvian phones, person names, usernames, product codes, and non-blank text', () => {
+      // Arrange
+      const phoneControl = fb.control('+51 987 654 321', [peruvianPhoneValidator()]);
+      const localPhoneControl = fb.control('987654321', [peruvianPhoneValidator()]);
+      const nameControl = fb.control("María José O'Connor-Pérez", [personNameValidator()]);
+      const usernameControl = fb.control('maria.mendoza_01', [usernameValidator()]);
+      const productCodeControl = fb.control('ELE-001', [productCodeValidator()]);
+      const nonBlankControl = fb.control('  Arroz superior  ', [trimmedNonBlankValidator()]);
+
+      // Assert
+      expect(phoneControl.valid).toBeTrue();
+      expect(localPhoneControl.valid).toBeTrue();
+      expect(nameControl.valid).toBeTrue();
+      expect(usernameControl.valid).toBeTrue();
+      expect(productCodeControl.valid).toBeTrue();
+      expect(nonBlankControl.valid).toBeTrue();
+      expect(isValidDigitalOperationNumber('OP-778219')).toBeTrue();
     });
 
     it('should accept creditPrice > cashPrice and interest rate within BCRP ceiling', () => {
@@ -119,7 +150,7 @@ describe('Credi Production Validators', () => {
       expect(spacedErr).toEqual({ invalidRuc: true });
     });
 
-    it('should reject invalid DNI and out-of-range document numbers', () => {
+    it('should reject invalid DNI, CE outside 9-12 alphanumeric, and OTRO outside 6-20 alphanumeric/hyphen', () => {
       // Arrange
       const dniShortGroup = fb.group({
         documentType: ['DNI'],
@@ -133,17 +164,29 @@ describe('Credi Production Validators', () => {
         documentType: ['CE'],
         documentNumber: ['', [documentNumberValidator()]],
       });
-      const standaloneShort = fb.control('1234567', [documentNumberValidator()]);
+      const ceTooLongGroup = fb.group({
+        documentType: ['CE'],
+        documentNumber: ['', [documentNumberValidator()]],
+      });
+      const ceHyphenGroup = fb.group({
+        documentType: ['CE'],
+        documentNumber: ['', [documentNumberValidator()]],
+      });
+      const standaloneShort = fb.control('12345', [documentNumberValidator()]);
       const standaloneTooLong = fb.control('A'.repeat(21), [documentNumberValidator()]);
-      const standaloneSymbol = fb.control('AB-123456', [documentNumberValidator()]);
+      const standaloneSymbol = fb.control('AB_123456', [documentNumberValidator()]);
 
       // Act
       dniShortGroup.get('documentNumber')?.setValue('7281904');
       dniAlphaGroup.get('documentNumber')?.setValue('7281904A');
-      ceShortGroup.get('documentNumber')?.setValue('CE123');
+      ceShortGroup.get('documentNumber')?.setValue('CE123456');
+      ceTooLongGroup.get('documentNumber')?.setValue('CE12345678901');
+      ceHyphenGroup.get('documentNumber')?.setValue('CE-1234567');
       const shortDniErr = dniShortGroup.get('documentNumber')?.errors;
       const alphaDniErr = dniAlphaGroup.get('documentNumber')?.errors;
       const shortCeErr = ceShortGroup.get('documentNumber')?.errors;
+      const longCeErr = ceTooLongGroup.get('documentNumber')?.errors;
+      const hyphenCeErr = ceHyphenGroup.get('documentNumber')?.errors;
       const standaloneShortErr = standaloneShort.errors;
       const standaloneTooLongErr = standaloneTooLong.errors;
       const standaloneSymbolErr = standaloneSymbol.errors;
@@ -152,9 +195,35 @@ describe('Credi Production Validators', () => {
       expect(shortDniErr).toEqual({ invalidDocumentNumber: true });
       expect(alphaDniErr).toEqual({ invalidDocumentNumber: true });
       expect(shortCeErr).toEqual({ invalidDocumentNumber: true });
+      expect(longCeErr).toEqual({ invalidDocumentNumber: true });
+      expect(hyphenCeErr).toEqual({ invalidDocumentNumber: true });
       expect(standaloneShortErr).toEqual({ invalidDocumentNumber: true });
       expect(standaloneTooLongErr).toEqual({ invalidDocumentNumber: true });
       expect(standaloneSymbolErr).toEqual({ invalidDocumentNumber: true });
+    });
+
+    it('should reject invalid phones with letters, malformed person names, usernames, product codes, and whitespace-only text', () => {
+      // Arrange
+      const phoneWithLetters = fb.control('+51 987 654 321sasd', [peruvianPhoneValidator()]);
+      const landlinePhone = fb.control('014445566', [peruvianPhoneValidator()]);
+      const numericName = fb.control('12345', [personNameValidator()]);
+      const symbolName = fb.control('Maria @ Perez', [personNameValidator()]);
+      const shortUsername = fb.control('ab', [usernameValidator()]);
+      const spacedUsername = fb.control('maria mendoza', [usernameValidator()]);
+      const shortCode = fb.control('A', [productCodeValidator()]);
+      const invalidCode = fb.control('ABA 014!', [productCodeValidator()]);
+      const blankText = fb.control('   ', [trimmedNonBlankValidator()]);
+
+      // Assert
+      expect(phoneWithLetters.errors).toEqual({ invalidPhone: true });
+      expect(landlinePhone.errors).toEqual({ invalidPhone: true });
+      expect(numericName.errors).toEqual({ invalidPersonName: true });
+      expect(symbolName.errors).toEqual({ invalidPersonName: true });
+      expect(shortUsername.errors).toEqual({ invalidUsername: true });
+      expect(spacedUsername.errors).toEqual({ invalidUsername: true });
+      expect(shortCode.errors).toEqual({ invalidProductCode: true });
+      expect(invalidCode.errors).toEqual({ invalidProductCode: true });
+      expect(blankText.errors).toEqual({ required: true });
     });
 
     it('should reject creditPrice < cashPrice and rates exceeding BCRP ceilings', () => {
@@ -180,7 +249,7 @@ describe('Credi Production Validators', () => {
       expect(moraRateErrors).toEqual({ rateCapExceeded: { max: 17.2, actual: 17.21 } });
     });
 
-    it('should reject missing or whitespace-only operationNumber for YAPE_PLIN and POS', () => {
+    it('should reject missing, whitespace-only, or malformed operationNumber for YAPE_PLIN and POS', () => {
       // Arrange
       const yapeForm = fb.group(
         {
@@ -196,14 +265,33 @@ describe('Credi Production Validators', () => {
         },
         { validators: digitalPaymentOperationValidator() },
       );
+      const shortOpForm = fb.group(
+        {
+          paymentMethod: ['YAPE_PLIN'],
+          operationNumber: ['12'],
+        },
+        { validators: digitalPaymentOperationValidator() },
+      );
+      const symbolOpForm = fb.group(
+        {
+          paymentMethod: ['POS'],
+          operationNumber: ['OP 123@'],
+        },
+        { validators: digitalPaymentOperationValidator() },
+      );
 
       // Act
       const yapeErrors = yapeForm.errors;
       const posErrors = posForm.errors;
+      const shortOpErrors = shortOpForm.errors;
+      const symbolOpErrors = symbolOpForm.errors;
 
       // Assert
       expect(yapeErrors).toEqual({ operationNumberRequired: true });
       expect(posErrors).toEqual({ operationNumberRequired: true });
+      expect(shortOpErrors).toEqual({ invalidOperationNumber: true });
+      expect(symbolOpErrors).toEqual({ invalidOperationNumber: true });
+      expect(isValidDigitalOperationNumber('OP_12')).toBeFalse();
     });
   });
 

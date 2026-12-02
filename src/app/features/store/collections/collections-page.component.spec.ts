@@ -532,13 +532,19 @@ describe('CollectionsPageComponent', () => {
       component.registerPayment(pendingSummary);
       fixture.detectChanges();
 
-      const errorEl = fixture.nativeElement.querySelector(
+      const missingOpText = fixture.nativeElement.querySelector(
         '[data-testid="collections-submit-error"]',
-      ) as HTMLElement;
+      )?.textContent;
+
+      component.operationNumber.set('OP@1');
+      component.registerPayment(pendingSummary);
+      fixture.detectChanges();
+      const formatErrorMsg = component.submitError();
 
       // Assert
       expect(opsApiSpy.registerPayment).not.toHaveBeenCalled();
-      expect(errorEl.textContent).toContain('Ingresa el número de operación');
+      expect(missingOpText).toContain('Ingresa el número de operación');
+      expect(formatErrorMsg).toContain('entre 4 y 40 caracteres');
     });
 
     it('should display submit error when registerPayment fails and pending error when getPendingCollection fails', () => {

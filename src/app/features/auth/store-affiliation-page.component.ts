@@ -9,6 +9,12 @@ import {
   StoreAffiliationStatusResponse,
 } from '../../core/models/lifecycle.models';
 import { extractErrorMessage, formatDateTimeDDMMYYYY } from '../../core/utils/format.util';
+import {
+  personNameValidator,
+  peruvianPhoneValidator,
+  rucValidator,
+  trimmedNonBlankValidator,
+} from '../../core/validators/credi-validators';
 import { OutlineIconComponent } from '../../shared/components/outline-icon/outline-icon.component';
 import {
   focusFirstInvalidControl,
@@ -107,7 +113,7 @@ const BUSINESS_LINES = [
                 <span>Condiciones claras desde el día uno</span>
               </div>
               <ul class="text-xs text-ink space-y-1 leading-relaxed list-disc pl-4">
-                <li>0 % de comisión por usar la plataforma Credi.</li>
+                <li>0% de comisión por usar la plataforma Credi.</li>
                 <li>Sin módulos complejos de stock contable ni facturación IGV.</li>
                 <li>Revisión administrativa en máximo 24 horas hábiles.</li>
               </ul>
@@ -312,7 +318,11 @@ const BUSINESS_LINES = [
                     />
                     @if (showError('ownerFullName')) {
                       <p id="aff-owner-name-error" class="text-xs text-danger mt-1" data-testid="affiliation-owner-name-error">
-                        Error: ingresa el nombre y apellidos del titular.
+                        {{
+                          affiliationForm.controls.ownerFullName.hasError('required')
+                            ? 'Error: ingresa el nombre y apellidos del titular.'
+                            : 'Error: usa solo letras, espacios, apóstrofe, punto o guion.'
+                        }}
                       </p>
                     }
                   </div>
@@ -369,7 +379,7 @@ const BUSINESS_LINES = [
                     />
                     @if (showError('phone')) {
                       <p id="aff-phone-error" class="text-xs text-danger mt-1" data-testid="affiliation-phone-error">
-                        Error: ingresa un teléfono de contacto válido (mín. 9 caracteres).
+                        Error: ingresa un celular peruano válido (ej. 987654321 o +51 987 654 321).
                       </p>
                     }
                   </div>
@@ -832,14 +842,14 @@ export class StoreAffiliationPageComponent {
     viewChild<ElementRef<HTMLFormElement>>('affiliationFormEl');
 
   public readonly affiliationForm = this.fb.nonNullable.group({
-    ruc: ['', [Validators.required, Validators.pattern(/^\d{11}$/)]],
-    legalName: ['', [Validators.required, Validators.maxLength(180)]],
-    commercialName: ['', [Validators.required, Validators.maxLength(120)]],
+    ruc: ['', [Validators.required, rucValidator()]],
+    legalName: ['', [Validators.required, trimmedNonBlankValidator(), Validators.maxLength(180)]],
+    commercialName: ['', [Validators.required, trimmedNonBlankValidator(), Validators.maxLength(120)]],
     category: ['Bodega', [Validators.required]],
-    address: ['', [Validators.required, Validators.maxLength(200)]],
-    ownerFullName: ['', [Validators.required, Validators.maxLength(150)]],
+    address: ['', [Validators.required, trimmedNonBlankValidator(), Validators.maxLength(200)]],
+    ownerFullName: ['', [Validators.required, personNameValidator(), Validators.maxLength(150)]],
     ownerDni: ['', [Validators.required, Validators.pattern(/^\d{8}$/)]],
-    phone: ['', [Validators.required, Validators.minLength(9), Validators.maxLength(20)]],
+    phone: ['', [Validators.required, peruvianPhoneValidator(), Validators.maxLength(20)]],
     ownerEmail: ['', [Validators.required, Validators.email, Validators.maxLength(150)]],
   });
 

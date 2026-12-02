@@ -433,8 +433,17 @@ describe('AdminStoresPageComponent', () => {
       createComponent();
 
       // Act
+      component.storeForm.patchValue({
+        ruc: '20601234567',
+        commercialName: '   ',
+        address: '   ',
+        phone: '+51 987 654 321sasd',
+        adminEmail: 'test@bodega.pe',
+      });
       component.submitCreateStore();
       const calledOnInvalid = adminApiSpy.createStore.calls.count();
+      const phoneInvalidAfterLetters = component.storeForm.controls.phone.invalid;
+      const nameInvalidAfterBlank = component.storeForm.controls.commercialName.invalid;
       component.storeForm.setValue({
         ruc: '20601234567',
         commercialName: 'Bodega Test',
@@ -453,6 +462,8 @@ describe('AdminStoresPageComponent', () => {
       // Assert
       expect(component.listState()).toBe('error');
       expect(calledOnInvalid).toBe(0);
+      expect(phoneInvalidAfterLetters).toBeTrue();
+      expect(nameInvalidAfterBlank).toBeTrue();
       expect(component.formError()).toBe('RUC duplicado');
       expect(deactivateError).toBe('Estado invalido');
       expect(reactivateError).toBe('Estado invalido');

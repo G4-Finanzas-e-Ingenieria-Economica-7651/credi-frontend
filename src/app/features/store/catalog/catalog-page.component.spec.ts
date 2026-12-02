@@ -10,11 +10,13 @@ import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { StoreCatalogApiService } from '../../../core/api/store-catalog-api.service';
 import { AuthService } from '../../../core/auth/auth.service';
+import { OperationalClockService } from '../../../core/clock/operational-clock.service';
 import {
   ProductItem,
   StockImageSuggestion,
   UserProfile,
 } from '../../../core/models/domain.models';
+import { OfflineConnectivityService } from '../../../core/offline/offline-connectivity.service';
 import { DEFAULT_PRODUCT_IMAGE_URL } from '../../../core/utils/format.util';
 import { CatalogPageComponent } from './catalog-page.component';
 
@@ -22,6 +24,8 @@ describe('CatalogPageComponent', () => {
   let fixture: ComponentFixture<CatalogPageComponent>;
   let component: CatalogPageComponent;
   let catalogApiSpy: jasmine.SpyObj<StoreCatalogApiService>;
+  let connectivity: OfflineConnectivityService;
+  let fixedClockSignal: ReturnType<typeof signal<boolean>>;
 
   const azucarStock: StockImageSuggestion[] = [
     {
@@ -69,6 +73,7 @@ describe('CatalogPageComponent', () => {
   };
 
   beforeEach(async () => {
+    fixedClockSignal = signal(true);
     catalogApiSpy = jasmine.createSpyObj<StoreCatalogApiService>('StoreCatalogApiService', [
       'listProducts',
       'searchStockImages',
@@ -102,6 +107,14 @@ describe('CatalogPageComponent', () => {
         provideRouter([]),
         { provide: StoreCatalogApiService, useValue: catalogApiSpy },
         {
+          provide: OperationalClockService,
+          useValue: {
+            todayLabel: () => '03/12/2026 · 10:15',
+            isFixedClock: fixedClockSignal.asReadonly(),
+            operationalDateLabel: () => '03/12/2026',
+          },
+        },
+        {
           provide: AuthService,
           useValue: {
             user: signal<UserProfile | null>(userProfile).asReadonly(),
@@ -110,6 +123,9 @@ describe('CatalogPageComponent', () => {
         },
       ],
     }).compileComponents();
+
+    connectivity = TestBed.inject(OfflineConnectivityService);
+    connectivity.reportNetworkState(true);
   });
 
   afterEach(() => {
@@ -169,6 +185,12 @@ describe('CatalogPageComponent', () => {
       expect(
         fixture.nativeElement.querySelector('[data-testid="catalog-form-success"]')?.textContent,
       ).toContain('ABA-004');
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="catalog-fixed-clock-badge"]')?.textContent,
+      ).toContain('Fecha operativa: 03/12/2026');
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="catalog-online-badge"]')?.textContent,
+      ).toContain('En linea');
     }));
 
     it('should support explicit stock search button, product edit, and status toggle', () => {
@@ -247,6 +269,19 @@ describe('CatalogPageComponent', () => {
       const invalidFormErr = component.formError();
 
       component.productForm.patchValue({
+        code: 'A!',
+        description: '   ',
+        brand: '   ',
+        cashPrice: 12,
+        creditPrice: 15,
+      });
+      component.submitProduct();
+      fixture.detectChanges();
+      const codeInvalidErr = component.formError();
+      const descInvalid = component.productForm.controls.description.invalid;
+      const brandInvalid = component.productForm.controls.brand.invalid;
+
+      component.productForm.patchValue({
         code: 'ABA-009',
         description: 'Aceite',
         brand: 'Primor',
@@ -272,6 +307,9 @@ describe('CatalogPageComponent', () => {
 
       // Assert
       expect(invalidFormErr).toContain('Completa todos los campos');
+      expect(codeInvalidErr).toContain('2 y 30 caracteres');
+      expect(descInvalid).toBeTrue();
+      expect(brandInvalid).toBeTrue();
       expect(priceErr).toContain('mayor o igual al precio al contado');
       expect(modalityErr).toContain('al menos una modalidad');
       expect(mimeErr).toContain('JPG o PNG');

@@ -329,9 +329,75 @@ describe('AccountStatementPageComponent', () => {
       expect(component.statementState()).toBe('error');
       expect(component.statementError()).toContain('Fallo estado');
     });
+
+    it('should reject missing or malformed digital operation numbers on inline payment', () => {
+      // Arrange
+      const dueStatement: AccountStatement = {
+        ...upcomingOnlyStatement,
+        oldestUnpaidCutOffId: 'cut-1',
+        totalDueToday: 143.19,
+      };
+      clientsApiSpy.getAccountStatement.and.returnValue(of(dueStatement));
+      fixture = TestBed.createComponent(AccountStatementPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+
+      // Act
+      component.onMethodChange('YAPE_PLIN');
+      component.operationNumber.set('  ');
+      component.submitInlinePayment();
+      const missingErr = component.paymentError();
+
+      component.operationNumber.set('OP@1');
+      component.submitInlinePayment();
+      const invalidErr = component.paymentError();
+
+      // Assert
+      expect(missingErr).toContain('Ingresa el número de operación');
+      expect(invalidErr).toContain('entre 4 y 40 caracteres');
+      expect(opsApiSpy.registerPayment).not.toHaveBeenCalled();
+    });
   });
 
   describe('NeutralPathTests', () => {
+    it('should style Pendiente al corte as sky-blue while keeping Al día green, Con atraso amber, and Vencida red', () => {
+      // Arrange
+      const basePurchase = upcomingOnlyStatement.purchases[0];
+      clientsApiSpy.getAccountStatement.and.returnValue(
+        of({
+          ...upcomingOnlyStatement,
+          purchases: [
+            { ...basePurchase, id: 'p-1', ticketCode: 'REC-1', statusLabel: 'Pendiente al corte' },
+            { ...basePurchase, id: 'p-2', ticketCode: 'REC-2', statusLabel: 'Al día' },
+            { ...basePurchase, id: 'p-3', ticketCode: 'REC-3', statusLabel: 'Con atraso' },
+            { ...basePurchase, id: 'p-4', ticketCode: 'REC-4', statusLabel: 'Vencida' },
+          ],
+        }),
+      );
+      fixture = TestBed.createComponent(AccountStatementPageComponent);
+
+      // Act
+      fixture.detectChanges();
+      const pendingBadge = fixture.nativeElement.querySelector(
+        '[data-testid="account-purchase-badge-REC-1"]',
+      ) as HTMLElement;
+      const onTimeBadge = fixture.nativeElement.querySelector(
+        '[data-testid="account-purchase-badge-REC-2"]',
+      ) as HTMLElement;
+      const lateBadge = fixture.nativeElement.querySelector(
+        '[data-testid="account-purchase-badge-REC-3"]',
+      ) as HTMLElement;
+      const overdueBadge = fixture.nativeElement.querySelector(
+        '[data-testid="account-purchase-badge-REC-4"]',
+      ) as HTMLElement;
+
+      // Assert
+      expect(pendingBadge.className).toContain('bg-sky-50');
+      expect(pendingBadge.className).toContain('text-sky-700');
+      expect(onTimeBadge.className).toContain('bg-emerald-soft');
+      expect(lateBadge.className).toContain('bg-grace-bg');
+      expect(overdueBadge.className).toContain('bg-danger-bg');
+    });
     it('should export statement PDF and compute available credit percentage cleanly', () => {
       // Arrange
       fixture = TestBed.createComponent(AccountStatementPageComponent);

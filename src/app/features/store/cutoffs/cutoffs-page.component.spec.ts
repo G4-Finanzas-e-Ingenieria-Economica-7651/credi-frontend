@@ -411,6 +411,15 @@ describe('CutoffsPageComponent', () => {
       expect(component.detailStatusLabel('PAGADO')).toBe('Pagado');
       expect(component.detailStatusLabel('VENCIDO')).toBe('Vencido');
       expect(component.detailStatusLabel('GENERADO')).toBe('Generado');
+      expect(component.formatCycleLabel('2026-11-25T23:59:00', sampleOverview)).toBe(
+        '25/11/2026 · pago 05/12',
+      );
+      expect(
+        component.formatCycleLabel('2026-11-25T23:59:00', {
+          ...sampleOverview,
+          generatedListsCount: 0,
+        }),
+      ).toBe('25/11/2026 23:59');
       expect(component.formatCycleLabel('2026-10-25T23:59:00', sampleOverview)).not.toContain('pago');
     });
 

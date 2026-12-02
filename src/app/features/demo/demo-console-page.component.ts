@@ -57,9 +57,15 @@ export const DEMO_ACTION_STORAGE_KEY = 'credi_demo_action';
 /** Interval between health pings that keep the Render instance awake. */
 export const DEMO_HEALTH_INTERVAL_MS = 30_000;
 
+/** Total target duration of the live defense in seconds (10:00). */
+const TARGET_DEMO_SECONDS = 600;
+const TIMER_AMBER_AT_SECONDS = 510; // 08:30
+const TIMER_RED_AT_SECONDS = 585; // 09:45
+
 type ServerState = 'ready' | 'waking' | 'offline';
 type KeyState = 'none' | 'checking' | 'valid' | 'invalid' | 'disabled' | 'throttled' | 'error';
 type ViewMode = 'paso' | 'guion';
+type TrackMode = 'main' | 'extra';
 type ToastKind = 'ok' | 'warn';
 type DemoErrorKind = 'invalid' | 'disabled' | 'notfound' | 'throttled' | 'other';
 type AutofillKind = 'manual' | 'ready' | 'running' | 'ok' | 'wrong-tab' | 'error' | 'no-app';
@@ -76,9 +82,22 @@ interface ToastMessage {
   text: string;
 }
 
+interface IndexedStep {
+  step: DemoStep;
+  globalIndex: number;
+  trackIndex: number;
+}
+
 interface StepGroup {
   section: string;
-  items: { step: DemoStep; index: number }[];
+  items: IndexedStep[];
+}
+
+interface VoucherInfo {
+  image: string;
+  label: string;
+  operation: string | null;
+  stepTitle: string;
 }
 
 interface AutofillView {
@@ -114,8 +133,9 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
 const MAX_GLOSSARY_RESULTS = 12;
 
 /**
- * Hidden presenter console (/demo): step-by-step live demo script with restore points and
- * autofill of the visible app tab. Meant for the presenter's second screen, never the shared one.
+ * Hidden presenter console (/demo): manual-first live defense script with 1-click field copy,
+ * visual guide screenshots, prepared Yape/Plin voucher modal, 10:00 pacing clock and optional
+ * backup autofill of the visible app tab.
  */
 @Component({
   selector: 'app-demo-console-page',
@@ -127,13 +147,44 @@ const MAX_GLOSSARY_RESULTS = 12;
         data-testid="demo-header"
       >
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h1 class="text-base font-extrabold mr-2">Credi · Guion</h1>
+          <h1 class="text-base font-extrabold mr-1">Credi · Guion</h1>
+
+          <div
+            class="inline-flex rounded-[10px] border border-border bg-slate-50 p-0.5"
+            role="tablist"
+            aria-label="Modo de guion"
+          >
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="track() === 'main'"
+              (click)="switchTrack('main')"
+              data-testid="demo-track-main"
+              class="min-h-[36px] px-2.5 rounded-[8px] text-xs font-bold transition-colors"
+              [class]="track() === 'main' ? 'bg-emerald text-white' : 'text-slate hover:text-ink'"
+            >
+              Expo 10 min ({{ mainCount() }})
+            </button>
+            @if (extraCount() > 0) {
+              <button
+                type="button"
+                role="tab"
+                [attr.aria-selected]="track() === 'extra'"
+                (click)="switchTrack('extra')"
+                data-testid="demo-track-extra"
+                class="min-h-[36px] px-2.5 rounded-[8px] text-xs font-bold transition-colors"
+                [class]="track() === 'extra' ? 'bg-indigo-600 text-white' : 'text-slate hover:text-ink'"
+              >
+                Extra / Preguntas ({{ extraCount() }})
+              </button>
+            }
+          </div>
 
           <button
             type="button"
             (click)="openKeyDialog()"
             data-testid="demo-key-btn"
-            class="min-h-[40px] px-3 rounded-[10px] border text-sm font-semibold"
+            class="min-h-[38px] px-3 rounded-[10px] border text-xs font-semibold"
             [class]="keyButtonClass()"
           >
             Clave demo: {{ keyStateLabel() }}
@@ -153,21 +204,35 @@ const MAX_GLOSSARY_RESULTS = 12;
           }
 
           <div class="ml-auto flex items-center gap-2">
+            @if (preparedVouchers().length > 0) {
+              <button
+                type="button"
+                (click)="toggleVouchersDrawer()"
+                data-testid="demo-vouchers-drawer-btn"
+                [attr.aria-expanded]="vouchersDrawerOpen()"
+                class="min-h-[38px] px-3 rounded-[10px] border border-indigo-300 bg-indigo-50 text-xs font-bold text-indigo-900 hover:bg-indigo-100"
+              >
+                Vouchers Yape/Plin ({{ preparedVouchers().length }})
+              </button>
+            }
+
             <button
               type="button"
               (click)="resetTimer()"
               data-testid="demo-timer"
-              class="min-h-[40px] min-w-[44px] px-2 rounded-[10px] text-xs font-mono tabular-nums text-slate hover:bg-slate-100"
-              title="Tiempo total. Toca para reiniciar."
-              [attr.aria-label]="'Tiempo total ' + elapsedLabel() + '. Tocar para reiniciar.'"
+              class="min-h-[38px] min-w-[44px] px-2.5 rounded-[10px] border text-xs font-mono font-bold tabular-nums"
+              [class]="timerClass()"
+              title="Reloj de exposición (meta 10:00). Toca para reiniciar."
+              [attr.aria-label]="'Tiempo transcurrido ' + elapsedLabel() + '. Tocar para reiniciar.'"
             >
               {{ elapsedLabel() }}
             </button>
+
             <button
               type="button"
               (click)="listOpen.set(true)"
               data-testid="demo-list-btn"
-              class="lg:hidden min-h-[40px] px-3 rounded-[10px] border border-border bg-white text-sm font-semibold hover:bg-slate-50"
+              class="lg:hidden min-h-[38px] px-3 rounded-[10px] border border-border bg-white text-xs font-semibold hover:bg-slate-50"
             >
               Pasos
             </button>
@@ -176,13 +241,44 @@ const MAX_GLOSSARY_RESULTS = 12;
               (click)="toggleView()"
               data-testid="demo-view-toggle"
               [attr.aria-pressed]="view() === 'guion'"
-              class="min-h-[40px] px-3 rounded-[10px] border border-border text-sm font-semibold"
+              class="min-h-[38px] px-3 rounded-[10px] border border-border text-xs font-semibold"
               [class]="view() === 'guion' ? 'bg-emerald text-white' : 'bg-white hover:bg-slate-50'"
             >
               Ver guion completo
             </button>
           </div>
         </div>
+
+        @if (vouchersDrawerOpen() && preparedVouchers().length > 0) {
+          <div
+            class="mt-2 pt-2 border-t border-border flex flex-wrap items-center gap-2"
+            data-testid="demo-vouchers-drawer"
+          >
+            <span class="text-xs font-extrabold uppercase tracking-wide text-slate">Respaldo POS:</span>
+            @for (v of preparedVouchers(); track v.image) {
+              <div class="inline-flex items-center gap-1.5 rounded-[10px] border border-border bg-slate-50 px-2.5 py-1 text-xs">
+                <button
+                  type="button"
+                  (click)="openVoucherModal(v)"
+                  [attr.data-testid]="'demo-drawer-voucher-' + $index"
+                  class="font-bold text-indigo-900 hover:underline"
+                >
+                  {{ v.label }}
+                </button>
+                @if (v.operation; as op) {
+                  <button
+                    type="button"
+                    (click)="copy(op, 'N.º operación')"
+                    [attr.data-testid]="'demo-drawer-copy-' + $index"
+                    class="px-2 py-0.5 rounded border border-border bg-white text-[11px] font-semibold hover:bg-slate-100"
+                  >
+                    Copiar {{ op }}
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        }
       </header>
 
       <main class="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden print:overflow-visible">
@@ -202,9 +298,11 @@ const MAX_GLOSSARY_RESULTS = 12;
               data-testid="demo-list-panel"
             >
               <div class="shrink-0 flex items-center justify-between gap-2 px-3 py-2 border-b border-border">
-                <h2 class="text-sm font-extrabold">Pasos</h2>
+                <h2 class="text-sm font-extrabold">
+                  {{ track() === 'main' ? 'Pasos Expo' : 'Extra / Preguntas' }}
+                </h2>
                 <span class="text-xs font-semibold text-slate tabular-nums" data-testid="demo-progress-text">
-                  {{ index() + 1 }}/{{ steps.length }}
+                  {{ trackPosition() + 1 }}/{{ visibleItems().length }}
                 </span>
                 <button
                   type="button"
@@ -223,30 +321,30 @@ const MAX_GLOSSARY_RESULTS = 12;
                 ></div>
               </div>
               <ol class="flex-1 min-h-0 overflow-y-auto">
-                @for (group of groups(); track group.items[0].index) {
+                @for (group of groups(); track group.items[0].globalIndex) {
                   <li>
                     <p class="sticky top-0 bg-slate-50 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-slate border-b border-border">
                       {{ group.section }}
                     </p>
                     <ol>
-                      @for (item of group.items; track item.index) {
+                      @for (item of group.items; track item.globalIndex) {
                         <li>
                           <button
                             type="button"
-                            (click)="jump(item.index)"
-                            [attr.data-testid]="'demo-list-item-' + item.index"
-                            [attr.aria-current]="item.index === index() ? 'step' : null"
+                            (click)="jump(item.globalIndex)"
+                            [attr.data-testid]="'demo-list-item-' + item.globalIndex"
+                            [attr.aria-current]="item.globalIndex === index() ? 'step' : null"
                             class="w-full min-h-[40px] text-left px-3 py-1.5 flex items-center gap-2 border-b border-border hover:bg-slate-50"
-                            [class.bg-emerald-soft]="item.index === index()"
-                            [class.opacity-60]="item.index < index()"
+                            [class.bg-emerald-soft]="item.globalIndex === index()"
+                            [class.opacity-60]="item.trackIndex < trackPosition()"
                           >
                             <span class="w-6 text-[11px] font-mono text-slate shrink-0">
-                              {{ item.index < index() ? '✓' : item.index }}
+                              {{ item.trackIndex < trackPosition() ? '✓' : (track() === 'extra' ? 'E' + (item.trackIndex + 1) : item.trackIndex) }}
                             </span>
                             <span
                               class="flex-1 text-[13px] leading-snug"
-                              [class.font-extrabold]="item.index === index()"
-                              [class.font-semibold]="item.index !== index()"
+                              [class.font-extrabold]="item.globalIndex === index()"
+                              [class.font-semibold]="item.globalIndex !== index()"
                               >{{ item.step.title }}</span
                             >
                             @if (item.step.optional) {
@@ -254,10 +352,10 @@ const MAX_GLOSSARY_RESULTS = 12;
                                 >Opcional</span
                               >
                             }
-                            @if (hasCheckpoint(item.index)) {
+                            @if (hasCheckpoint(item.globalIndex)) {
                               <span
                                 class="text-[10px] font-bold text-emerald"
-                                [attr.data-testid]="'demo-list-saved-' + item.index"
+                                [attr.data-testid]="'demo-list-saved-' + item.globalIndex"
                                 title="Hay un punto de restauración"
                                 >● Punto</span
                               >
@@ -273,7 +371,7 @@ const MAX_GLOSSARY_RESULTS = 12;
 
             @if (step(); as s) {
               @let activeWindow = actionWindow() ?? s.window;
-              <!-- Center: step, actions and autofill status -->
+              <!-- Center: step, actions, fields with copy, guide image and voucher CTA -->
               <article
                 class="min-h-0 lg:overflow-y-auto credi-card p-4"
                 aria-label="Paso actual"
@@ -281,7 +379,7 @@ const MAX_GLOSSARY_RESULTS = 12;
               >
                 <div class="flex flex-wrap items-center gap-2 text-xs">
                   <span class="font-extrabold text-emerald" data-testid="demo-step-counter">
-                    Paso {{ index() }} de {{ lastIndex() }}
+                    {{ stepCounterText() }}
                   </span>
                   <span class="text-slate" data-testid="demo-step-section">{{ s.section }}</span>
                   <span
@@ -290,6 +388,14 @@ const MAX_GLOSSARY_RESULTS = 12;
                     data-testid="demo-step-window"
                     >{{ windowLabel(activeWindow) }}</span
                   >
+                  @if (s.targetTimeRange) {
+                    <span
+                      class="rounded-full px-2.5 py-0.5 font-mono font-bold bg-slate-100 text-ink tabular-nums"
+                      data-testid="demo-step-time-range"
+                    >
+                      {{ s.targetTimeRange }}
+                    </span>
+                  }
                   @if (s.optional) {
                     <span
                       class="rounded-full px-2.5 py-0.5 font-bold bg-amber-100 text-amber-900"
@@ -331,12 +437,22 @@ const MAX_GLOSSARY_RESULTS = 12;
                         >{{ s.route }}</code
                       >
                     </span>
+                    @if (activeWindow !== 'preparacion') {
+                      <button
+                        type="button"
+                        (click)="openViewInTab()"
+                        data-testid="demo-open-view-btn"
+                        class="min-h-[34px] px-3 rounded-[10px] border border-emerald bg-emerald-soft text-emerald text-xs font-bold hover:bg-emerald hover:text-white transition-colors"
+                      >
+                        Abrir vista en pestaña
+                      </button>
+                    }
                   }
                 </div>
 
                 @if (s.login; as lg) {
                   <div
-                    class="mt-2 rounded-[10px] border border-border bg-slate-50 px-3 py-2 text-sm"
+                    class="mt-2 rounded-[10px] border border-border bg-slate-50 px-3 py-2 text-sm space-y-1"
                     data-testid="demo-step-login"
                   >
                     <p class="text-[11px] font-bold uppercase tracking-wide text-slate">
@@ -370,6 +486,26 @@ const MAX_GLOSSARY_RESULTS = 12;
                         Copiar
                       </button>
                     </div>
+                  </div>
+                }
+
+                @if (activeVoucher(); as voucher) {
+                  <div
+                    class="mt-3 rounded-[10px] border border-indigo-200 bg-indigo-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                    data-testid="demo-voucher-banner"
+                  >
+                    <div class="text-xs">
+                      <p class="font-extrabold text-indigo-950">{{ voucher.label }}</p>
+                      <p class="text-indigo-800">Listo para mostrar como respaldo en vivo.</p>
+                    </div>
+                    <button
+                      type="button"
+                      (click)="openVoucherModal(voucher)"
+                      data-testid="demo-voucher-btn"
+                      class="min-h-[38px] px-3 rounded-[10px] bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+                    >
+                      Ver voucher Yape/Plin preparado
+                    </button>
                   </div>
                 }
 
@@ -413,14 +549,22 @@ const MAX_GLOSSARY_RESULTS = 12;
                     data-testid="demo-current-action"
                   >
                     @if (a.fields && a.fields.length > 0) {
-                      <ul class="space-y-1" data-testid="demo-fields">
+                      <ul class="space-y-1.5" data-testid="demo-fields">
                         @for (f of a.fields; track $index) {
-                          <li class="flex flex-wrap items-baseline gap-x-2" [attr.data-testid]="'demo-field-' + $index">
-                            <span class="text-sm text-slate">{{ f.label }}</span>&ngsp;<span
-                              aria-hidden="true"
-                              class="text-slate"
-                              >→</span
-                            >&ngsp;<code class="font-mono text-base font-bold break-all">{{ f.value }}</code>
+                          <li
+                            class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] bg-slate-50 px-2.5 py-1.5"
+                            [attr.data-testid]="'demo-field-' + $index"
+                          >
+                            <span class="text-sm text-slate">{{ f.label }}</span>&ngsp;<span aria-hidden="true" class="text-slate">→</span>&ngsp;<code class="font-mono text-base font-bold break-all">{{ f.value }}</code>
+                            <button
+                              type="button"
+                              (click)="copy(f.value, f.label)"
+                              [attr.data-testid]="'demo-copy-field-' + $index"
+                              class="ml-auto min-h-[32px] px-2.5 rounded-[8px] border border-border bg-white text-xs font-semibold hover:bg-slate-100"
+                              [attr.aria-label]="'Copiar ' + f.label"
+                            >
+                              Copiar
+                            </button>
                           </li>
                         }
                       </ul>
@@ -446,10 +590,10 @@ const MAX_GLOSSARY_RESULTS = 12;
                           <button
                             type="button"
                             (click)="repeatAction()"
-                            data-testid="demo-repeat-action-inline"
+                            data-testid="demo-autofill-backup-inline"
                             class="min-h-[36px] px-3 rounded-[10px] border border-border bg-white text-xs font-semibold hover:bg-slate-50"
                           >
-                            Repetir acción
+                            Auto-llenar (respaldo)
                           </button>
                         }
                       </div>
@@ -460,6 +604,53 @@ const MAX_GLOSSARY_RESULTS = 12;
                           }
                         </ul>
                       }
+                    }
+                  </section>
+                }
+
+                @if (activeGuideImage(); as guideImg) {
+                  <section
+                    class="mt-3 rounded-[10px] border border-border bg-slate-50 p-2.5"
+                    aria-label="Guía visual"
+                    data-testid="demo-guide-card"
+                  >
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                      <h3 class="text-xs font-extrabold tracking-wider text-slate">GUÍA VISUAL</h3>
+                      <button
+                        type="button"
+                        (click)="openGuideModal()"
+                        data-testid="demo-guide-zoom-btn"
+                        class="min-h-[30px] px-2.5 rounded-[8px] border border-border bg-white text-xs font-semibold hover:bg-slate-100"
+                      >
+                        Ampliar guía
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      (click)="openGuideModal()"
+                      class="w-full text-left rounded-[8px] overflow-hidden border border-border bg-white block"
+                    >
+                      @if (!isImageFailed(guideImg)) {
+                        <img
+                          [src]="guideImg"
+                          [alt]="activeGuideCaption() ?? s.title"
+                          (error)="markImageFailed(guideImg)"
+                          class="w-full max-h-40 object-cover object-top"
+                          data-testid="demo-guide-thumb"
+                        />
+                      } @else {
+                        <div
+                          class="px-3 py-4 text-xs text-slate text-center bg-slate-100"
+                          data-testid="demo-guide-fallback"
+                        >
+                          Captura guía pendiente (<code class="font-mono">{{ guideImg }}</code>)
+                        </div>
+                      }
+                    </button>
+                    @if (activeGuideCaption(); as caption) {
+                      <p class="mt-1.5 text-xs font-semibold text-slate" data-testid="demo-guide-caption">
+                        {{ caption }}
+                      </p>
                     }
                   </section>
                 }
@@ -481,24 +672,9 @@ const MAX_GLOSSARY_RESULTS = 12;
               <section class="min-h-0 lg:overflow-y-auto space-y-3" aria-label="Qué decir y mostrar">
                 <div class="credi-card p-4">
                   <h3 class="text-xs font-extrabold tracking-wider text-emerald">DECIR</h3>
-                  <blockquote
-                    class="mt-1 border-l-4 border-emerald pl-3 leading-snug"
-                    [class]="
-                      actionIndex() > 0 && actionSay()
-                        ? 'text-base text-slate'
-                        : 'text-xl 2xl:text-2xl'
-                    "
-                    data-testid="demo-say"
-                  >
-                    “{{ s.say }}”
-                  </blockquote>
+                  <blockquote class="mt-1 border-l-4 border-emerald pl-3 leading-snug whitespace-pre-line" [class]="actionIndex() > 0 && actionSay() ? 'text-base text-slate' : 'text-xl 2xl:text-2xl'" data-testid="demo-say">“{{ s.say }}”</blockquote>
                   @if (actionSay(); as say) {
-                    <blockquote
-                      class="mt-2 border-l-4 border-indigo-400 pl-3 text-xl 2xl:text-2xl font-semibold leading-snug"
-                      data-testid="demo-action-say"
-                    >
-                      “{{ say }}”
-                    </blockquote>
+                    <blockquote class="mt-2 border-l-4 border-indigo-400 pl-3 text-xl 2xl:text-2xl font-semibold leading-snug whitespace-pre-line" data-testid="demo-action-say">“{{ say }}”</blockquote>
                   }
                 </div>
 
@@ -584,6 +760,12 @@ const MAX_GLOSSARY_RESULTS = 12;
                 >
                   <p class="text-xs text-slate">
                     Paso {{ i }} · {{ s.section }} · {{ windowLabel(s.window) }}
+                    @if (s.targetTimeRange) {
+                      · {{ s.targetTimeRange }}
+                    }
+                    @if (s.extraOnly) {
+                      · <strong>Extra</strong>
+                    }
                     @if (s.optional) {
                       · <strong>Opcional</strong>
                     }
@@ -603,7 +785,7 @@ const MAX_GLOSSARY_RESULTS = 12;
                     </p>
                   }
                   <p class="mt-1 text-xs font-extrabold text-emerald">DECIR</p>
-                  <p class="italic">“{{ s.say }}”</p>
+                  <p class="italic whitespace-pre-line">“{{ s.say }}”</p>
                   <p class="mt-1 text-xs font-extrabold text-emerald">HACER</p>
                   <ol class="list-decimal pl-5 space-y-1">
                     @for (a of s.actions; track a.id) {
@@ -625,7 +807,7 @@ const MAX_GLOSSARY_RESULTS = 12;
                           <p class="font-bold">Pulsa «{{ a.press }}»</p>
                         }
                         @if (a.say) {
-                          <p class="italic">Decir: “{{ a.say }}”</p>
+                          <p class="italic whitespace-pre-line">Decir: “{{ a.say }}”</p>
                         }
                         @if (a.show && a.show.length > 0) {
                           <ul class="list-disc pl-5 font-bold">
@@ -692,10 +874,10 @@ const MAX_GLOSSARY_RESULTS = 12;
               type="button"
               (click)="repeatAction()"
               [disabled]="!hasAutomation()"
-              data-testid="demo-repeat-action-btn"
+              data-testid="demo-autofill-btn"
               class="min-h-[48px] px-3 rounded-[10px] border border-border bg-white text-sm font-bold hover:bg-slate-50 disabled:opacity-50"
             >
-              Repetir acción
+              Auto-llenar (respaldo)
             </button>
             <button
               type="button"
@@ -748,7 +930,7 @@ const MAX_GLOSSARY_RESULTS = 12;
             </div>
           </div>
           <p class="mt-1 text-[11px] text-muted hidden lg:block">
-            Teclas: → · Espacio · AvPág = siguiente · ← · RePág = anterior
+            Teclas: → · Espacio · AvPág = siguiente (solo avanza texto) · ← · RePág = anterior
           </p>
         </nav>
       }
@@ -764,6 +946,108 @@ const MAX_GLOSSARY_RESULTS = 12;
           {{ t.text }}
         </div>
       }
+
+      <dialog
+        #guideDialog
+        class="credi-card p-0 w-[min(94vw,64rem)] shadow-xl"
+        aria-labelledby="demo-guide-modal-title"
+        (close)="guideDialogOpen.set(false)"
+        data-testid="demo-guide-dialog"
+      >
+        @if (activeGuideImage(); as guideImg) {
+          <div class="p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 id="demo-guide-modal-title" class="text-lg font-extrabold">Guía visual ampliada</h2>
+              <button
+                type="button"
+                (click)="guideDialogOpen.set(false)"
+                data-testid="demo-guide-close"
+                data-dialog-autofocus
+                class="min-h-[40px] px-4 rounded-[10px] border border-border bg-white text-sm font-semibold hover:bg-slate-50"
+              >
+                Cerrar
+              </button>
+            </div>
+            @if (!isImageFailed(guideImg)) {
+              <img
+                [src]="guideImg"
+                [alt]="activeGuideCaption() ?? 'Guía visual'"
+                (error)="markImageFailed(guideImg)"
+                class="w-full max-h-[75vh] object-contain rounded-[10px] border border-border bg-slate-50"
+                data-testid="demo-guide-modal-img"
+              />
+            } @else {
+              <div class="rounded-[10px] border border-border bg-slate-100 p-8 text-center text-sm text-slate">
+                Captura guía pendiente (<code class="font-mono">{{ guideImg }}</code>)
+              </div>
+            }
+            @if (activeGuideCaption(); as caption) {
+              <p class="text-sm font-semibold text-slate">{{ caption }}</p>
+            }
+          </div>
+        }
+      </dialog>
+
+      <dialog
+        #voucherDialog
+        class="credi-card p-0 w-[min(92vw,30rem)] shadow-xl"
+        aria-labelledby="demo-voucher-modal-title"
+        (close)="modalVoucher.set(null)"
+        data-testid="demo-voucher-dialog"
+      >
+        @if (modalVoucher(); as v) {
+          <div class="p-4 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h2 id="demo-voucher-modal-title" class="text-lg font-extrabold">Voucher preparado</h2>
+                <p class="text-sm font-semibold text-indigo-900" data-testid="demo-voucher-modal-label">
+                  {{ v.label }}
+                </p>
+              </div>
+              <button
+                type="button"
+                (click)="modalVoucher.set(null)"
+                data-testid="demo-voucher-close"
+                data-dialog-autofocus
+                class="min-h-[40px] px-3 rounded-[10px] border border-border bg-white text-sm font-semibold hover:bg-slate-50"
+              >
+                Cerrar
+              </button>
+            </div>
+
+            @if (!isImageFailed(v.image)) {
+              <img
+                [src]="v.image"
+                [alt]="v.label"
+                (error)="markImageFailed(v.image)"
+                class="w-full max-h-[60vh] object-contain rounded-[10px] border border-border bg-slate-50"
+                data-testid="demo-voucher-modal-img"
+              />
+            } @else {
+              <div class="rounded-[10px] border border-border bg-slate-100 p-6 text-center text-sm text-slate">
+                Imagen del voucher (<code class="font-mono">{{ v.image }}</code>)
+              </div>
+            }
+
+            @if (v.operation; as op) {
+              <div class="flex items-center justify-between gap-2 rounded-[10px] border border-border bg-slate-50 px-3 py-2">
+                <div>
+                  <p class="text-[11px] font-bold uppercase text-slate">N.º de operación</p>
+                  <code class="font-mono text-base font-extrabold" data-testid="demo-voucher-modal-op">{{ op }}</code>
+                </div>
+                <button
+                  type="button"
+                  (click)="copy(op, 'N.º operación')"
+                  data-testid="demo-voucher-copy-op"
+                  class="min-h-[40px] px-4 rounded-[10px] bg-emerald text-white text-xs font-bold hover:bg-emerald-hover"
+                >
+                  Copiar N.º operación
+                </button>
+              </div>
+            }
+          </div>
+        }
+      </dialog>
 
       <dialog
         #confirmDialog
@@ -877,9 +1161,12 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
 
   private readonly confirmDialog = viewChild<ElementRef<HTMLDialogElement>>('confirmDialog');
   private readonly keyDialog = viewChild<ElementRef<HTMLDialogElement>>('keyDialog');
+  private readonly guideDialog = viewChild<ElementRef<HTMLDialogElement>>('guideDialog');
+  private readonly voucherDialog = viewChild<ElementRef<HTMLDialogElement>>('voucherDialog');
 
   protected readonly index = signal(this.readStoredIndex());
   protected readonly actionIndex = signal(this.readStoredActionIndex());
+  protected readonly track = signal<TrackMode>(this.initialTrack());
   protected readonly view = signal<ViewMode>('paso');
   protected readonly listOpen = signal(false);
   protected readonly serverState = signal<ServerState>('waking');
@@ -890,17 +1177,105 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   protected readonly restoring = signal(false);
   protected readonly confirmRequest = signal<ConfirmRequest | null>(null);
   protected readonly keyDialogOpen = signal(false);
+  protected readonly guideDialogOpen = signal(false);
+  protected readonly modalVoucher = signal<VoucherInfo | null>(null);
+  protected readonly vouchersDrawerOpen = signal(false);
+  protected readonly failedImages = signal<ReadonlySet<string>>(new Set());
   protected readonly keyInput = signal('');
   protected readonly elapsedSeconds = signal(0);
   protected readonly glossaryQuery = signal('');
   protected readonly apiKey = this.api.key;
 
-  protected readonly lastIndex = computed(() => Math.max(0, this.steps.length - 1));
+  protected readonly mainCount = computed(() => this.steps.filter((s) => !s.extraOnly).length);
+  protected readonly extraCount = computed(() => this.steps.filter((s) => !!s.extraOnly).length);
+  protected readonly visibleItems = computed<readonly IndexedStep[]>(() => {
+    const wantExtra = this.track() === 'extra';
+    const list: IndexedStep[] = [];
+    this.steps.forEach((step, globalIndex) => {
+      if (Boolean(step.extraOnly) === wantExtra) {
+        list.push({ step, globalIndex, trackIndex: list.length });
+      }
+    });
+    return list;
+  });
+  protected readonly trackPosition = computed(() => {
+    const found = this.visibleItems().findIndex((item) => item.globalIndex === this.index());
+    return found >= 0 ? found : 0;
+  });
+  protected readonly stepCounterText = computed(() => {
+    const items = this.visibleItems();
+    if (items.length === 0) {
+      return '';
+    }
+    const pos = this.trackPosition();
+    if (this.track() === 'extra') {
+      return `Extra ${pos + 1} de ${items.length}`;
+    }
+    return `Paso ${pos} de ${Math.max(0, items.length - 1)}`;
+  });
+
   protected readonly step = computed<DemoStep | null>(() => this.steps[this.index()] ?? null);
   protected readonly action = computed(() => this.step()?.actions[this.actionIndex()] ?? null);
   protected readonly actionWindow = computed(() => this.action()?.window ?? this.step()?.window);
   protected readonly actionSay = computed(() => this.action()?.say ?? null);
   protected readonly shownFigures = computed<readonly string[]>(() => this.action()?.show ?? this.step()?.show ?? []);
+  protected readonly activeGuideImage = computed(() => this.action()?.guideImage ?? this.step()?.guideImage ?? null);
+  protected readonly activeGuideCaption = computed(
+    () => this.action()?.guideCaption ?? this.step()?.guideCaption ?? null,
+  );
+  protected readonly activeVoucher = computed<VoucherInfo | null>(() => {
+    const act = this.action();
+    const st = this.step();
+    const image = act?.voucherImage ?? st?.voucherImage;
+    if (!image || !st) {
+      return null;
+    }
+    const label = act?.voucherLabel ?? st.voucherLabel ?? 'Voucher Yape / Plin preparado';
+    return {
+      image,
+      label,
+      operation: this.extractOperationCode(label, st),
+      stepTitle: st.title,
+    };
+  });
+  protected readonly preparedVouchers = computed<readonly VoucherInfo[]>(() => {
+    const seen = new Set<string>();
+    const list: VoucherInfo[] = [];
+    for (const st of this.steps) {
+      if (st.voucherImage && !seen.has(st.voucherImage)) {
+        seen.add(st.voucherImage);
+        const label = st.voucherLabel ?? st.title;
+        list.push({
+          image: st.voucherImage,
+          label,
+          operation: this.extractOperationCode(label, st),
+          stepTitle: st.title,
+        });
+      }
+      for (const act of st.actions) {
+        if (act.voucherImage && !seen.has(act.voucherImage)) {
+          seen.add(act.voucherImage);
+          const label = act.voucherLabel ?? st.title;
+          list.push({
+            image: act.voucherImage,
+            label,
+            operation: this.extractOperationCode(label, st),
+            stepTitle: st.title,
+          });
+        }
+      }
+    }
+    if (list.length > 0 && !seen.has('/assets/demo/vouchers/pos-bodega-voucher.png')) {
+      list.push({
+        image: '/assets/demo/vouchers/pos-bodega-voucher.png',
+        label: 'Voucher POS · S/ 143.19 · OP-POS-90412',
+        operation: 'OP-POS-90412',
+        stepTitle: 'Respaldo POS',
+      });
+    }
+    return list;
+  });
+
   protected readonly automationKey = computed(() => {
     const step = this.step();
     const action = this.action();
@@ -915,20 +1290,22 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     if (!step) {
       return false;
     }
-    return this.actionIndex() < step.actions.length - 1 || this.index() < this.lastIndex();
+    const items = this.visibleItems();
+    return this.actionIndex() < step.actions.length - 1 || this.trackPosition() < items.length - 1;
   });
-  protected readonly canPrev = computed(() => this.index() > 0 || this.actionIndex() > 0);
-  protected readonly progressPercent = computed(() =>
-    this.steps.length === 0 ? 0 : Math.round(((this.index() + 1) / this.steps.length) * 100),
-  );
+  protected readonly canPrev = computed(() => this.trackPosition() > 0 || this.actionIndex() > 0);
+  protected readonly progressPercent = computed(() => {
+    const items = this.visibleItems();
+    return items.length === 0 ? 0 : Math.round(((this.trackPosition() + 1) / items.length) * 100);
+  });
   protected readonly groups = computed<StepGroup[]>(() => {
     const result: StepGroup[] = [];
-    this.steps.forEach((step, index) => {
+    this.visibleItems().forEach((item) => {
       const last = result[result.length - 1];
-      if (last && last.section === step.section) {
-        last.items.push({ step, index });
+      if (last && last.section === item.step.section) {
+        last.items.push(item);
       } else {
-        result.push({ section: step.section, items: [{ step, index }] });
+        result.push({ section: item.step.section, items: [item] });
       }
     });
     return result;
@@ -996,10 +1373,21 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     const total = this.elapsedSeconds();
     const minutes = Math.floor(total / 60);
     const seconds = total % 60;
-    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    const targetMin = Math.floor(TARGET_DEMO_SECONDS / 60);
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')} / ${String(targetMin).padStart(2, '0')}:00`;
+  });
+  protected readonly timerClass = computed(() => {
+    const s = this.elapsedSeconds();
+    if (s > TIMER_RED_AT_SECONDS) {
+      return 'border-red-300 bg-red-100 text-red-900';
+    }
+    if (s >= TIMER_AMBER_AT_SECONDS) {
+      return 'border-amber-300 bg-amber-100 text-amber-900';
+    }
+    return 'border-emerald-ring bg-emerald-soft text-emerald';
   });
 
-  /** Autofill status of the current action (shown under its fields). */
+  /** Autofill status of the current action (manual-first until presenter clicks backup autofill). */
   protected readonly autofill = computed<AutofillView>(() => {
     const action = this.action();
     const fields = action?.fields ?? [];
@@ -1007,7 +1395,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     if (!this.hasAutomation()) {
       return {
         kind: 'manual',
-        text: fields.length > 0 ? '✎ Escríbelo a mano' : '✎ Acción manual',
+        text: fields.length > 0 ? '✎ Manual · usa Copiar' : '✎ Acción manual',
         manualFields: [],
       };
     }
@@ -1037,7 +1425,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
         };
       }
       default:
-        return { kind: 'ready', text: 'Autollenado listo · «Repetir acción»', manualFields: [] };
+        return { kind: 'ready', text: '✎ Modo manual (respaldo disponible)', manualFields: [] };
     }
   });
 
@@ -1099,6 +1487,8 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
       syncNativeDialogOpen(this.confirmDialog()?.nativeElement, this.confirmRequest() !== null),
     );
     effect(() => syncNativeDialogOpen(this.keyDialog()?.nativeElement, this.keyDialogOpen()));
+    effect(() => syncNativeDialogOpen(this.guideDialog()?.nativeElement, this.guideDialogOpen()));
+    effect(() => syncNativeDialogOpen(this.voucherDialog()?.nativeElement, this.modalVoucher() !== null));
   }
 
   ngOnInit(): void {
@@ -1127,29 +1517,41 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     }
   }
 
-  // ---------- Navigation ----------
+  // ---------- Track & Navigation ----------
+
+  protected switchTrack(targetTrack: TrackMode): void {
+    if (this.track() === targetTrack) {
+      return;
+    }
+    this.remote.cancel();
+    this.track.set(targetTrack);
+    const items = this.visibleItems();
+    if (items.length > 0) {
+      this.setPointer(items[0].globalIndex, 0);
+    }
+  }
 
   /**
-   * Advances to the next action (and to the next step's first action after the last one),
-   * running the autofill of the action reached. Entering a new step saves its restore point.
+   * Advances to the next action (or next step in the active track) WITHOUT auto-filling.
+   * Entering a higher step saves its restore point when the demo key is valid.
    */
   next(): void {
     const step = this.step();
     if (!step) {
       return;
     }
+    this.remote.cancel();
     if (this.actionIndex() < step.actions.length - 1) {
       this.setPointer(this.index(), this.actionIndex() + 1);
-      this.runAutomation();
       return;
     }
-    if (this.index() < this.lastIndex()) {
-      const target = this.index() + 1;
-      this.setPointer(target, 0);
+    const items = this.visibleItems();
+    const nextItem = items[this.trackPosition() + 1];
+    if (nextItem) {
+      this.setPointer(nextItem.globalIndex, 0);
       if (this.hasValidKey()) {
-        this.saveCheckpoint(target);
+        this.saveCheckpoint(nextItem.globalIndex);
       }
-      this.runAutomation();
     }
   }
 
@@ -1161,9 +1563,11 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     this.remote.cancel();
     if (this.actionIndex() > 0) {
       this.setPointer(this.index(), this.actionIndex() - 1);
-    } else if (this.index() > 0) {
-      const previous = this.steps[this.index() - 1];
-      this.setPointer(this.index() - 1, Math.max(0, previous.actions.length - 1));
+      return;
+    }
+    const prevItem = this.visibleItems()[this.trackPosition() - 1];
+    if (prevItem) {
+      this.setPointer(prevItem.globalIndex, Math.max(0, prevItem.step.actions.length - 1));
     }
   }
 
@@ -1171,14 +1575,18 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
    * Jumps to a step chosen from the step list (first action, no automation). Jumping forward
    * saves the target step's restore point, like entering it with "Siguiente".
    *
-   * @param target Step index to show.
+   * @param target Global step index to show.
    */
   jump(target: number): void {
     if (this.steps.length === 0) {
       return;
     }
-    const clamped = Math.min(Math.max(target, 0), this.lastIndex());
+    const clamped = Math.min(Math.max(target, 0), Math.max(0, this.steps.length - 1));
     const current = this.index();
+    const targetStep = this.steps[clamped];
+    if (targetStep && Boolean(targetStep.extraOnly) !== (this.track() === 'extra')) {
+      this.track.set(targetStep.extraOnly ? 'extra' : 'main');
+    }
     this.remote.cancel();
     this.setPointer(clamped, 0);
     if (clamped > current && this.hasValidKey()) {
@@ -1187,7 +1595,17 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     this.listOpen.set(false);
   }
 
-  /** Re-runs the automation of the current action. */
+  /** Explicitly navigates the visible app tab to the current step's route. */
+  openViewInTab(): void {
+    const s = this.step();
+    const win = this.actionWindow();
+    if (!s?.route || !win || win === 'preparacion') {
+      return;
+    }
+    this.remote.run(`${s.id}.open-view`, win, [{ op: 'navigate', url: s.route }]);
+  }
+
+  /** Explicitly runs the backup autofill for the current action. */
   repeatAction(): void {
     this.runAutomation();
   }
@@ -1204,6 +1622,8 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     }
     if (event.key === 'Escape') {
       this.listOpen.set(false);
+      this.guideDialogOpen.set(false);
+      this.modalVoucher.set(null);
       return;
     }
     if (
@@ -1211,7 +1631,9 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
       this.listOpen() ||
       this.restoring() ||
       this.confirmRequest() !== null ||
-      this.keyDialogOpen()
+      this.keyDialogOpen() ||
+      this.guideDialogOpen() ||
+      this.modalVoucher() !== null
     ) {
       return;
     }
@@ -1295,7 +1717,12 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     }
   }
 
-  // ---------- View ----------
+  private initialTrack(): TrackMode {
+    const step = this.steps[this.readStoredIndex()];
+    return step?.extraOnly ? 'extra' : 'main';
+  }
+
+  // ---------- View & Media Modals ----------
 
   protected toggleView(): void {
     this.view.update((v) => (v === 'paso' ? 'guion' : 'paso'));
@@ -1303,6 +1730,33 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
 
   protected printScript(): void {
     window.print();
+  }
+
+  protected openGuideModal(): void {
+    if (this.activeGuideImage()) {
+      this.guideDialogOpen.set(true);
+    }
+  }
+
+  protected openVoucherModal(voucher: VoucherInfo): void {
+    this.modalVoucher.set(voucher);
+  }
+
+  protected toggleVouchersDrawer(): void {
+    this.vouchersDrawerOpen.update((open) => !open);
+  }
+
+  protected isImageFailed(src: string): boolean {
+    return this.failedImages().has(src);
+  }
+
+  protected markImageFailed(src: string): void {
+    if (this.failedImages().has(src)) {
+      return;
+    }
+    const next = new Set(this.failedImages());
+    next.add(src);
+    this.failedImages.set(next);
   }
 
   protected windowLabel(window: DemoWindow): string {
@@ -1349,6 +1803,20 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
       () => this.showToast('ok', `${label} copiado ✓`, 2000),
       () => this.showToast('warn', 'No se pudo copiar.', 3000),
     );
+  }
+
+  private extractOperationCode(label: string, step: DemoStep): string | null {
+    const match = /OP-[A-Z0-9-]+/.exec(label);
+    if (match) {
+      return match[0];
+    }
+    for (const act of step.actions) {
+      const opField = act.fields?.find((f) => /operaci[oó]n/i.test(f.label));
+      if (opField) {
+        return opField.value;
+      }
+    }
+    return null;
   }
 
   private stateLabel(state: DemoTabState): string {
@@ -1612,6 +2080,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
       next: (result) => {
         this.finishRestore('reset', result);
         this.remote.cancel();
+        this.track.set('main');
         if (this.index() !== 0 && this.steps.length > 1) {
           this.setPointer(1, 0);
           if (this.hasValidKey()) {

@@ -11,22 +11,29 @@ import {
 } from 'rxjs';
 import { StoreCatalogApiService } from '../../../core/api/store-catalog-api.service';
 import { AuthService } from '../../../core/auth/auth.service';
+import { OperationalClockService } from '../../../core/clock/operational-clock.service';
 import {
   ProductItem,
   ProductStatus,
   SaveProductRequest,
   StockImageSuggestion,
 } from '../../../core/models/domain.models';
+import { OfflineConnectivityService } from '../../../core/offline/offline-connectivity.service';
 import {
   DEFAULT_PRODUCT_IMAGE_URL,
   extractErrorMessage,
   formatCurrency,
   resolveProductImageUrl,
 } from '../../../core/utils/format.util';
+import {
+  productCodeValidator,
+  trimmedNonBlankValidator,
+} from '../../../core/validators/credi-validators';
 import { FieldHelpComponent } from '../../../shared/components/field-help/field-help.component';
 import { OutlineIconComponent } from '../../../shared/components/outline-icon/outline-icon.component';
 import { ShellLayoutComponent } from '../../../shared/components/shell-layout/shell-layout.component';
 import { UiStateComponent } from '../../../shared/components/ui-state/ui-state.component';
+import { shouldShowControlError } from '../../../shared/utils/form-validation.util';
 
 const UNITS = ['Bolsa', 'Botella', 'Lata', 'Unidad', 'Kg', 'Litro', 'Paquete', 'Servicio'];
 const BASE_CATEGORIES = ['Abarrotes', 'Lácteos', 'Bebidas', 'Limpieza', 'Panadería', 'Otros'];
@@ -48,9 +55,41 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
   ],
   template: `
     <app-shell-layout pageTitle="Catalogo" [contextSubtitle]="storeName()">
-      <div class="mb-5">
-        <p class="text-xs font-medium text-emerald">{{ storeName() }}</p>
-        <h1 class="text-2xl font-extrabold text-ink tracking-tight">Catalogo</h1>
+      <!-- Header -->
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div>
+          <p class="text-xs font-medium text-slate tabular-nums">
+            {{ storeName() }} · {{ todayLabel() }}
+          </p>
+          <h1 class="text-2xl font-extrabold text-ink tracking-tight">Catalogo</h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          @if (operationalClock.isFixedClock()) {
+            <span
+              data-testid="catalog-fixed-clock-badge"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-white text-xs font-semibold text-slate tabular-nums"
+            >
+              <app-outline-icon name="clock" [size]="14"></app-outline-icon>
+              <span>Fecha operativa: {{ operationalClock.operationalDateLabel() }}</span>
+            </span>
+          }
+          <span
+            data-testid="catalog-online-badge"
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-bold"
+            [class.bg-emerald-soft]="connectivity.isOnline()"
+            [class.border-emerald-ring]="connectivity.isOnline()"
+            [class.text-emerald]="connectivity.isOnline()"
+            [class.bg-grace-bg]="connectivity.isOffline()"
+            [class.border-grace-border]="connectivity.isOffline()"
+            [class.text-grace-text]="connectivity.isOffline()"
+          >
+            <app-outline-icon
+              [name]="connectivity.isOnline() ? 'cloud' : 'disconnected'"
+              [size]="15"
+            ></app-outline-icon>
+            <span>{{ connectivity.isOnline() ? 'En linea' : 'Sin conexion' }}</span>
+          </span>
+        </div>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -291,7 +330,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
             <!-- Codigo & Unidad -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <div class="flex items-center justify-between mb-1">
+                <div class="min-h-[28px] flex items-center justify-between mb-1">
                   <label for="prod-code" class="text-sm font-semibold text-ink">
                     Codigo <span class="text-danger">*</span>
                   </label>
@@ -305,19 +344,29 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
                   id="prod-code"
                   type="text"
                   maxlength="30"
+                  required
                   formControlName="code"
                   autocorrect="off"
                   autocapitalize="characters"
                   spellcheck="false"
                   placeholder="ABA-014"
                   data-testid="catalog-code-input"
+                  [attr.aria-invalid]="showFieldError('code') ? 'true' : 'false'"
+                  [attr.aria-describedby]="showFieldError('code') ? 'prod-code-error' : null"
                   class="credi-input uppercase tabular-nums"
+                  [class.border-danger]="showFieldError('code')"
                 />
-                <p class="text-xs text-muted mt-1">Unico en el catalogo.</p>
+                @if (showFieldError('code')) {
+                  <p id="prod-code-error" class="text-xs text-danger mt-1" data-testid="catalog-code-error">
+                    {{ codeErrorMessage() }}
+                  </p>
+                } @else {
+                  <p class="text-xs text-muted mt-1">Unico en el catalogo.</p>
+                }
               </div>
 
               <div>
-                <div class="flex items-center justify-between mb-1">
+                <div class="min-h-[28px] flex items-center justify-between mb-1">
                   <label for="prod-unit" class="text-sm font-semibold text-ink">
                     Unidad <span class="text-danger">*</span>
                   </label>
@@ -343,7 +392,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
             <!-- Descripcion -->
             <div>
-              <div class="flex items-center justify-between mb-1">
+              <div class="min-h-[28px] flex items-center justify-between mb-1">
                 <label for="prod-desc" class="text-sm font-semibold text-ink">
                   Descripcion <span class="text-danger">*</span>
                 </label>
@@ -357,20 +406,32 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
                 id="prod-desc"
                 type="text"
                 maxlength="200"
+                required
                 formControlName="description"
                 placeholder="Fideos tallarin 500 g"
                 data-testid="catalog-description-input"
+                [attr.aria-invalid]="showFieldError('description') ? 'true' : 'false'"
+                [attr.aria-describedby]="showFieldError('description') ? 'prod-desc-error' : null"
                 class="credi-input"
+                [class.border-danger]="showFieldError('description')"
               />
-              <p class="text-xs text-muted mt-1">Max. 200 caracteres.</p>
+              @if (showFieldError('description')) {
+                <p id="prod-desc-error" class="text-xs text-danger mt-1" data-testid="catalog-description-error">
+                  Error: ingresa la descripcion del producto o servicio.
+                </p>
+              } @else {
+                <p class="text-xs text-muted mt-1">Max. 200 caracteres.</p>
+              }
             </div>
 
             <!-- Categoria & Marca -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label for="prod-category" class="block text-sm font-semibold text-ink mb-1">
-                  Categoria <span class="text-danger">*</span>
-                </label>
+                <div class="min-h-[28px] flex items-center justify-between mb-1">
+                  <label for="prod-category" class="text-sm font-semibold text-ink">
+                    Categoria <span class="text-danger">*</span>
+                  </label>
+                </div>
                 <select
                   id="prod-category"
                   formControlName="category"
@@ -384,7 +445,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
               </div>
 
               <div>
-                <div class="flex items-center justify-between mb-1">
+                <div class="min-h-[28px] flex items-center justify-between mb-1">
                   <label for="prod-brand" class="text-sm font-semibold text-ink">
                     Marca <span class="text-danger">*</span>
                   </label>
@@ -398,18 +459,28 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
                   id="prod-brand"
                   type="text"
                   maxlength="100"
+                  required
                   formControlName="brand"
                   placeholder="Marca"
                   data-testid="catalog-brand-input"
+                  [attr.aria-invalid]="showFieldError('brand') ? 'true' : 'false'"
+                  [attr.aria-describedby]="showFieldError('brand') ? 'prod-brand-error' : null"
                   class="credi-input"
+                  [class.border-danger]="showFieldError('brand')"
                 />
-                <p class="text-xs text-muted mt-1">Texto libre.</p>
+                @if (showFieldError('brand')) {
+                  <p id="prod-brand-error" class="text-xs text-danger mt-1" data-testid="catalog-brand-error">
+                    Error: ingresa la marca del producto.
+                  </p>
+                } @else {
+                  <p class="text-xs text-muted mt-1">Texto libre.</p>
+                }
               </div>
             </div>
 
             <!-- Proveedor -->
             <div>
-              <div class="flex items-center justify-between mb-1">
+              <div class="min-h-[28px] flex items-center justify-between mb-1">
                 <label for="prod-provider" class="text-sm font-semibold text-ink">Proveedor</label>
                 <app-field-help
                   title="Proveedor"
@@ -432,7 +503,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
             <!-- Contado & Credito -->
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <div class="flex items-center justify-between mb-1">
+                <div class="min-h-[28px] flex items-center justify-between mb-1">
                   <label for="prod-cash" class="text-sm font-semibold text-ink">
                     Contado <span class="text-danger">*</span>
                   </label>
@@ -447,17 +518,25 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
                   type="number"
                   step="0.01"
                   min="0.01"
+                  required
                   inputmode="decimal"
                   formControlName="cashPrice"
                   placeholder="0.00"
                   data-testid="catalog-cash-input"
+                  [attr.aria-invalid]="showFieldError('cashPrice') ? 'true' : 'false'"
+                  [attr.aria-describedby]="showFieldError('cashPrice') ? 'prod-cash-error' : null"
                   class="credi-input tabular-nums"
+                  [class.border-danger]="showFieldError('cashPrice')"
                 />
-                <p class="text-xs text-muted mt-1">Mayor a 0.00.</p>
+                @if (showFieldError('cashPrice')) {
+                  <p id="prod-cash-error" class="text-xs text-danger mt-1">Mayor a 0.00.</p>
+                } @else {
+                  <p class="text-xs text-muted mt-1">Mayor a 0.00.</p>
+                }
               </div>
 
               <div>
-                <div class="flex items-center justify-between mb-1">
+                <div class="min-h-[28px] flex items-center justify-between mb-1">
                   <label for="prod-credit" class="text-sm font-semibold text-ink">
                     Credito <span class="text-danger">*</span>
                   </label>
@@ -472,13 +551,21 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
                   type="number"
                   step="0.01"
                   min="0.01"
+                  required
                   inputmode="decimal"
                   formControlName="creditPrice"
                   placeholder="0.00"
                   data-testid="catalog-credit-input"
+                  [attr.aria-invalid]="showFieldError('creditPrice') ? 'true' : 'false'"
+                  [attr.aria-describedby]="showFieldError('creditPrice') ? 'prod-credit-error' : null"
                   class="credi-input tabular-nums"
+                  [class.border-danger]="showFieldError('creditPrice')"
                 />
-                <p class="text-xs text-muted mt-1">&gt;= precio contado.</p>
+                @if (showFieldError('creditPrice')) {
+                  <p id="prod-credit-error" class="text-xs text-danger mt-1">Mayor a 0.00.</p>
+                } @else {
+                  <p class="text-xs text-muted mt-1">&gt;= precio contado.</p>
+                }
               </div>
             </div>
 
@@ -638,6 +725,8 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 export class CatalogPageComponent implements OnInit {
   private readonly catalogApi = inject(StoreCatalogApiService);
   private readonly authService = inject(AuthService);
+  public readonly operationalClock = inject(OperationalClockService);
+  public readonly connectivity = inject(OfflineConnectivityService);
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -671,6 +760,9 @@ export class CatalogPageComponent implements OnInit {
   /** Product ID currently loaded in the form for editing, or null for creation. */
   public readonly editingProductId = signal<string | null>(null);
 
+  /** Form submission guard flag for inline field errors. */
+  public readonly submitted = signal(false);
+
   /** Form submission state. */
   public readonly saving = signal(false);
 
@@ -697,11 +789,11 @@ export class CatalogPageComponent implements OnInit {
 
   /** Reactive product creation/edition form. */
   public readonly productForm = this.fb.nonNullable.group({
-    code: ['', [Validators.required, Validators.maxLength(30)]],
+    code: ['', [Validators.required, productCodeValidator(), Validators.maxLength(30)]],
     unitOfMeasure: ['Bolsa', [Validators.required]],
     category: ['Abarrotes', [Validators.required]],
-    description: ['', [Validators.required, Validators.maxLength(200)]],
-    brand: ['', [Validators.required, Validators.maxLength(100)]],
+    description: ['', [Validators.required, trimmedNonBlankValidator(), Validators.maxLength(200)]],
+    brand: ['', [Validators.required, trimmedNonBlankValidator(), Validators.maxLength(100)]],
     provider: ['', [Validators.maxLength(150)]],
     cashPrice: [0, [Validators.required, Validators.min(0.01)]],
     creditPrice: [0, [Validators.required, Validators.min(0.01)]],
@@ -788,6 +880,38 @@ export class CatalogPageComponent implements OnInit {
    */
   public storeName(): string {
     return this.authService.user()?.storeName || 'Mi tienda';
+  }
+
+  /**
+   * Formats today's operational clock date and time for the catalog header.
+   *
+   * @returns DD/MM/YYYY · HH:mm label.
+   */
+  public todayLabel(): string {
+    return this.operationalClock.todayLabel();
+  }
+
+  /**
+   * Returns whether field-level validation feedback should be displayed for a product form control.
+   *
+   * @param controlName Key of productForm.controls.
+   * @returns True when invalid after user interaction or submit attempt.
+   */
+  public showFieldError(controlName: keyof typeof this.productForm.controls): boolean {
+    return shouldShowControlError(this.productForm.controls[controlName], this.submitted());
+  }
+
+  /**
+   * Returns explicit Spanish validation feedback for the product code input.
+   *
+   * @returns Validation error message string.
+   */
+  public codeErrorMessage(): string {
+    const ctrl = this.productForm.controls.code;
+    if (ctrl.hasError('required')) {
+      return 'Error: ingresa el codigo del producto.';
+    }
+    return 'Error: usa 2 a 30 caracteres (letras, numeros o guion, ej. ABA-014).';
   }
 
   /**
@@ -921,6 +1045,7 @@ export class CatalogPageComponent implements OnInit {
    */
   public cancelEdit(): void {
     this.editingProductId.set(null);
+    this.submitted.set(false);
     this.selectedFile.set(null);
     this.selectedStockImageUrl.set(null);
     this.imagePreviewUrl.set(null);
@@ -999,11 +1124,18 @@ export class CatalogPageComponent implements OnInit {
    * Validates product pricing rules and submits create/update + optional stock/file image.
    */
   public submitProduct(): void {
+    this.submitted.set(true);
     this.formError.set(null);
     this.formSuccess.set(null);
 
     if (this.productForm.invalid) {
-      this.formError.set('Completa todos los campos obligatorios marcados con *.');
+      if (this.productForm.controls.code.hasError('invalidProductCode')) {
+        this.formError.set(
+          'El codigo debe tener entre 2 y 30 caracteres (letras, numeros o guion, ej. ABA-014).',
+        );
+      } else {
+        this.formError.set('Completa todos los campos obligatorios marcados con *.');
+      }
       return;
     }
 

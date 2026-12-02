@@ -31,6 +31,17 @@ describe('DEMO_SCRIPT integrity', () => {
     ids.forEach((id) => expect(KEBAB_CASE.test(id)).withContext(`id "${id}"`).toBeTrue());
   });
 
+  it('should have 12 main steps totaling 10.0 minutes plus preparation and 4 extra steps', () => {
+    const prep = DEMO_SCRIPT.filter((s) => s.window === 'preparacion');
+    const main = DEMO_SCRIPT.filter((s) => s.window !== 'preparacion' && !s.extraOnly);
+    const extra = DEMO_SCRIPT.filter((s) => !!s.extraOnly);
+    expect(prep.length).toBe(1);
+    expect(main.length).toBe(12);
+    expect(extra.length).toBe(4);
+    const totalMinutes = main.reduce((sum, s) => sum + s.minutes, 0);
+    expect(totalMinutes).toBeCloseTo(10.0, 2);
+  });
+
   DEMO_SCRIPT.forEach((step, index) => {
     describe(`step ${index} (${step.id})`, () => {
       it('should have non-empty section, title and say', () => {
@@ -142,12 +153,8 @@ describe('DEMO_AUTOMATION integrity', () => {
 
   it('should continue on the existing screen at in-place step boundaries', () => {
     const continuations = [
-      'elena-tasa-nominal.abrir',
-      'pos-compra-en-cuotas.cliente',
-      'ticket-pendiente.imprimir',
-      'cobro-maria.medio',
-      'jorge-tasas-pactadas.cerrar-comprobante',
-      'jorge-tasas-pactadas.total',
+      'paso-10.elena',
+      'paso-12.login',
     ];
     for (const key of continuations) {
       expect((DEMO_AUTOMATION[key] ?? []).some((op) => op.op === 'navigate')).withContext(key).toBeFalse();
@@ -194,7 +201,7 @@ describe('DEMO_AUTOMATION integrity', () => {
   });
 
   it('should keep Recordar sesión unchecked in every login automation', () => {
-    ['login-tienda.credenciales', 'portal-maria.credenciales', 'admin-sistema.login'].forEach((key) => {
+    ['paso-01.credenciales', 'paso-08.credenciales', 'paso-12.login'].forEach((key) => {
       const ops = DEMO_AUTOMATION[key];
       expect(ops).withContext(key).toBeDefined();
       expect(ops.some((o) => o.op === 'check' && o.testid === 'login-remember-checkbox' && !o.checked))
@@ -204,7 +211,7 @@ describe('DEMO_AUTOMATION integrity', () => {
   });
 
   it('should verify that both credentials survive every login action', () => {
-    for (const key of ['login-tienda.credenciales', 'portal-maria.credenciales', 'admin-sistema.login']) {
+    for (const key of ['paso-01.credenciales', 'paso-08.credenciales', 'paso-12.login']) {
       const verifiedFields = DEMO_AUTOMATION[key].flatMap((op) =>
         op.op === 'fill' && op.verify ? [op.testid] : [],
       );

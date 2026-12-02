@@ -130,7 +130,7 @@ import { UiStateComponent } from '../../shared/components/ui-state/ui-state.comp
                   <label for="cap-kind" class="text-sm font-semibold text-ink">Tipo</label>
                   <app-field-help
                     title="Tipo de tasa"
-                    description="Compensatoria máxima o moratoria (15 % de la compensatoria máxima)."
+                    description="Compensatoria máxima o moratoria (15% de la compensatoria máxima)."
                     fieldKey="cap-kind"
                   />
                 </div>
@@ -146,7 +146,7 @@ import { UiStateComponent } from '../../shared/components/ui-state/ui-state.comp
                 <label for="cap-percent" class="text-sm font-semibold text-ink">Tope máximo anual (%)</label>
                 <app-field-help
                   title="Tope máximo anual"
-                  description="Porcentaje efectivo anual límite (por ejemplo, 114.68 % para PEN compensatoria)."
+                  description="Porcentaje efectivo anual límite (por ejemplo, 114.68% para PEN compensatoria)."
                   fieldKey="cap-percent"
                 />
               </div>

@@ -21,7 +21,7 @@ export interface DemoLogin {
 }
 
 /**
- * Value the autofill loads into the app; also shown so the presenter can type it by hand.
+ * Value the autofill loads into the app; also shown so the presenter can type or copy it by hand.
  */
 export interface DemoField {
   /** Field label as it reads on screen, e.g. "DNI / CE". */
@@ -31,7 +31,7 @@ export interface DemoField {
 }
 
 /**
- * One beat of a step: pressing "Siguiente" runs the next action.
+ * One atomic beat of a step: pressing "Siguiente" advances to the next beat without auto-filling.
  */
 export interface DemoAction {
   /** Unique kebab-case id within the step; the automation key is `<stepId>.<actionId>`. */
@@ -42,14 +42,22 @@ export interface DemoAction {
   readonly requiresGuest?: boolean;
   /** What happens on screen or what the presenter does (HACER). */
   readonly do: string;
-  /** Data the autofill loads for this action. */
+  /** Data the presenter can copy or load with backup autofill for this action. */
   readonly fields?: readonly DemoField[];
-  /** Exact label of the button the presenter presses after the autofill. */
+  /** Exact label of the button the presenter presses. */
   readonly press?: string;
-  /** What to say during this action (DECIR), two to four sentences. */
+  /** What to say during this action (DECIR), formatted with `\n` bullets when useful. */
   readonly say?: string;
   /** Figures to point at during this action (MOSTRAR). An empty list hides the step summary here. */
   readonly show?: readonly string[];
+  /** Optional annotated guide screenshot path for this action. */
+  readonly guideImage?: string;
+  /** Short cue describing what the red box/arrow points to in the guide screenshot. */
+  readonly guideCaption?: string;
+  /** Optional prepared Yape/Plin/POS voucher image path for this action. */
+  readonly voucherImage?: string;
+  /** Label describing the prepared voucher, e.g. "Voucher Yape · S/ 143.19 · OP-778219". */
+  readonly voucherLabel?: string;
 }
 
 /**
@@ -78,7 +86,7 @@ export interface DemoStep {
   readonly route?: string;
   /** Account to sign in with, when the step starts with a login. */
   readonly login?: DemoLogin;
-  /** What to say when the step starts (DECIR), two to three sentences. */
+  /** What to say when the step starts (DECIR), formatted with `\n` bullets for calm reading. */
   readonly say: string;
   /** Beats of the step, in order. */
   readonly actions: readonly DemoAction[];
@@ -94,6 +102,18 @@ export interface DemoStep {
   readonly mutates?: boolean;
   /** Suggested duration in minutes. */
   readonly minutes: number;
+  /** Annotated guide screenshot path, e.g. "/assets/demo/steps/paso-01.png". */
+  readonly guideImage?: string;
+  /** Short cue describing what the red box/arrow points to. */
+  readonly guideCaption?: string;
+  /** Prepared Yape/Plin/POS voucher image path, e.g. "/assets/demo/vouchers/yape-maria-143-19.png". */
+  readonly voucherImage?: string;
+  /** Label describing the prepared voucher, e.g. "Voucher Yape · S/ 143.19 · OP-778219". */
+  readonly voucherLabel?: string;
+  /** True for optional Q&A / negative validation steps separated from the 10-min main track. */
+  readonly extraOnly?: boolean;
+  /** Target pacing window in the 10-minute defense, e.g. "00:00 - 00:35". */
+  readonly targetTimeRange?: string;
 }
 
 /**

@@ -23,6 +23,7 @@ import {
   toPercentRate,
 } from '../../../core/utils/format.util';
 import { PdfExportService } from '../../../core/utils/pdf-export.service';
+import { isValidDigitalOperationNumber } from '../../../core/validators/credi-validators';
 import {
   buildStatementWhatsAppMessage,
   buildWhatsAppUrl,
@@ -54,7 +55,7 @@ import {
   template: `
     <app-shell-layout pageTitle="Estado de cuenta" [contextSubtitle]="storeName()">
       <!-- Top Client Switcher -->
-      <div class="credi-card p-4 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="credi-card p-3.5 lg:p-3 mb-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="flex-1 min-w-0">
           <div class="flex items-center justify-between gap-2 mb-1">
             <label for="account-client-select" class="text-xs font-bold uppercase tracking-wider text-muted">
@@ -110,7 +111,7 @@ import {
         />
       } @else if (statement(); as st) {
         <!-- Client Header & View Mode Toggle -->
-        <div class="credi-card p-5 mb-5 space-y-4">
+        <div class="credi-card p-4 lg:p-3.5 mb-3.5 lg:mb-4 space-y-3 lg:space-y-2.5">
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div class="flex items-start gap-3.5 min-w-0">
               <div class="w-12 h-12 rounded-full bg-emerald-soft text-emerald font-extrabold text-base flex items-center justify-center shrink-0">
@@ -197,11 +198,11 @@ import {
 
         @if (viewMode() === 'STORE') {
           <!-- VISTA COMERCIO -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <!-- Left Column: Total Due Today + Line/Available + Legal Imputation -->
-            <section class="lg:col-span-6 space-y-4">
+            <section class="lg:col-span-6 space-y-3.5 lg:space-y-3">
               <!-- TOTAL A PAGAR HOY Hero Box -->
-              <div class="rounded-[12px] border-2 border-emerald bg-emerald-soft/45 p-5 space-y-1.5">
+              <div class="rounded-[12px] border-2 border-emerald bg-emerald-soft/45 p-4 lg:p-3.5 space-y-1">
                 <p class="text-[11px] font-bold uppercase tracking-wider text-muted">
                   TOTAL A PAGAR HOY
                 </p>
@@ -229,7 +230,7 @@ import {
               @if (upcomingDisplayTotal(st) > 0) {
                 <div
                   data-testid="account-upcoming-card"
-                  class="credi-card p-4 flex items-center justify-between gap-3"
+                  class="credi-card p-4 lg:p-3 flex items-center justify-between gap-3"
                 >
                   <div>
                     <p class="text-[11px] font-bold uppercase tracking-wider text-muted">
@@ -260,20 +261,20 @@ import {
 
               <!-- LINEA & DISPONIBLE -->
               <div class="grid grid-cols-2 gap-3">
-                <div class="credi-card p-4">
+                <div class="credi-card p-4 lg:p-3">
                   <p class="text-[11px] font-bold uppercase tracking-wider text-muted">LÍNEA</p>
                   <p
                     data-testid="account-credit-line"
-                    class="text-xl font-extrabold text-ink tabular-nums mt-1"
+                    class="text-xl font-extrabold text-ink tabular-nums mt-0.5"
                   >
                     {{ formatMoney(st.creditLine, st.client.currency) }}
                   </p>
                 </div>
-                <div class="credi-card p-4">
+                <div class="credi-card p-4 lg:p-3">
                   <p class="text-[11px] font-bold uppercase tracking-wider text-muted">DISPONIBLE</p>
                   <p
                     data-testid="account-available-credit"
-                    class="text-xl font-extrabold tabular-nums mt-1"
+                    class="text-xl font-extrabold tabular-nums mt-0.5"
                     [class.text-emerald]="st.availableCredit > 0"
                     [class.text-danger]="st.availableCredit <= 0"
                   >
@@ -283,7 +284,7 @@ import {
               </div>
 
               <!-- Desglose e imputacion -->
-              <div class="credi-card p-5 space-y-3" data-testid="account-imputation-card">
+              <div class="credi-card p-4 lg:p-3.5 space-y-2" data-testid="account-imputation-card">
                 <div class="flex items-start justify-between gap-2">
                   <div>
                     <h2 class="text-base font-extrabold text-ink">Desglose e imputación</h2>
@@ -299,25 +300,25 @@ import {
                 </div>
 
                 <div class="divide-y divide-gray-100 text-sm tabular-nums">
-                  <div class="py-2.5 flex items-center justify-between">
+                  <div class="py-2 lg:py-1.5 flex items-center justify-between">
                     <span class="text-slate">1 · Interés moratorio</span>
                     <span class="font-semibold text-ink" data-testid="account-imputation-mora">
                       {{ formatMoney(st.imputationBreakdown.mora, st.client.currency) }}
                     </span>
                   </div>
-                  <div class="py-2.5 flex items-center justify-between">
+                  <div class="py-2 lg:py-1.5 flex items-center justify-between">
                     <span class="text-slate">2 · Interés compensatorio</span>
                     <span class="font-semibold text-ink" data-testid="account-imputation-comp">
                       {{ formatMoney(st.imputationBreakdown.interesCompensatorio, st.client.currency) }}
                     </span>
                   </div>
-                  <div class="py-2.5 flex items-center justify-between">
+                  <div class="py-2 lg:py-1.5 flex items-center justify-between">
                     <span class="text-slate">3 · Capital</span>
                     <span class="font-semibold text-ink" data-testid="account-imputation-capital">
                       {{ formatMoney(st.imputationBreakdown.capital, st.client.currency) }}
                     </span>
                   </div>
-                  <div class="pt-3 flex items-center justify-between text-base font-extrabold text-ink">
+                  <div class="pt-2 flex items-center justify-between text-base font-extrabold text-ink">
                     <span>Total</span>
                     <span data-testid="account-imputation-total">{{ formatMoney(st.imputationBreakdown.total, st.client.currency) }}</span>
                   </div>
@@ -352,9 +353,9 @@ import {
             </section>
 
             <!-- Right Column: Chronological Purchases + Registrar Pago -->
-            <section class="lg:col-span-6 space-y-4">
+            <section class="lg:col-span-6 space-y-3.5 lg:space-y-3">
               <!-- Compras a credito -->
-              <div class="space-y-3" data-testid="account-purchases-list">
+              <div class="space-y-2.5" data-testid="account-purchases-list">
                 <div>
                   <h2 class="text-base font-extrabold text-ink">Compras a crédito</h2>
                   <p class="text-xs text-muted tabular-nums">
@@ -376,7 +377,7 @@ import {
                   @for (purchase of st.purchases; track purchase.id) {
                     <article
                       [attr.data-testid]="'account-purchase-' + purchase.ticketCode"
-                      class="credi-card p-4 space-y-2.5"
+                      class="credi-card p-3.5 lg:p-3 space-y-1.5"
                     >
                       <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">
@@ -394,13 +395,8 @@ import {
 
                       <div class="flex flex-wrap items-center justify-between gap-2">
                         <span
-                          class="px-2.5 py-0.5 rounded-[6px] text-[11px] font-semibold"
-                          [class.bg-danger-bg]="isPurchaseOverdue(purchase)"
-                          [class.text-danger]="isPurchaseOverdue(purchase)"
-                          [class.bg-emerald-soft]="!isPurchaseOverdue(purchase) && isPurchaseSettled(purchase)"
-                          [class.text-emerald]="!isPurchaseOverdue(purchase) && isPurchaseSettled(purchase)"
-                          [class.bg-gray-100]="!isPurchaseOverdue(purchase) && !isPurchaseSettled(purchase)"
-                          [class.text-slate]="!isPurchaseOverdue(purchase) && !isPurchaseSettled(purchase)"
+                          [attr.data-testid]="'account-purchase-badge-' + purchase.ticketCode"
+                          [class]="'px-2.5 py-0.5 rounded-[6px] text-[11px] font-semibold ' + purchaseBadgeClasses(purchase)"
                         >
                           {{ purchase.statusLabel }}
                         </span>
@@ -485,7 +481,7 @@ import {
               </div>
 
               <!-- Registrar pago inline card -->
-              <div class="credi-card p-5 space-y-4" data-testid="account-payment-card">
+              <div class="credi-card p-4 lg:p-3.5 space-y-3 lg:space-y-2.5" data-testid="account-payment-card">
                 <h2 class="text-base font-extrabold text-ink">Registrar pago</h2>
 
                 @if (paymentSuccess(); as receipt) {
@@ -580,14 +576,16 @@ import {
                       <input
                         id="account-pay-op"
                         type="text"
-                        maxlength="30"
+                        maxlength="40"
                         [ngModel]="operationNumber()"
-                        (ngModelChange)="operationNumber.set($event)"
+                        (ngModelChange)="operationNumber.set($event); paymentError.set(null)"
+                        [attr.aria-invalid]="paymentError() ? 'true' : null"
                         placeholder="OP-778219"
                         data-testid="account-pay-operation-input"
                         class="credi-input tabular-nums"
+                        [class.border-danger]="!!paymentError()"
                       />
-                      <p class="text-xs text-muted mt-1">Obligatorio en Yape/Plin y POS.</p>
+                      <p class="text-xs text-muted mt-1">Obligatorio en Yape/Plin y POS (4 a 40 caracteres).</p>
                     </div>
                   }
 
@@ -596,7 +594,7 @@ import {
                     (click)="submitInlinePayment()"
                     [disabled]="paying()"
                     data-testid="account-pay-submit-btn"
-                    class="credi-btn-primary w-full min-h-[48px]"
+                    class="credi-btn-primary w-full min-h-[44px]"
                   >
                     {{ paying() ? 'Registrando pago...' : 'Confirmar pago total' }}
                   </button>
@@ -979,9 +977,17 @@ export class AccountStatementPageComponent implements OnInit {
     }
     const method = this.paymentMethod();
     const op = this.operationNumber().trim();
-    if ((method === 'YAPE_PLIN' || method === 'POS') && !op) {
-      this.paymentError.set('Ingresa el número de operación para pagos con Yape/Plin o POS.');
-      return;
+    if (method === 'YAPE_PLIN' || method === 'POS') {
+      if (!op) {
+        this.paymentError.set('Ingresa el número de operación para pagos con Yape/Plin o POS.');
+        return;
+      }
+      if (!isValidDigitalOperationNumber(op)) {
+        this.paymentError.set(
+          'El número de operación debe tener entre 4 y 40 caracteres (letras, números o guion, ej. OP-778219).',
+        );
+        return;
+      }
     }
 
     this.paying.set(true);
@@ -1075,6 +1081,29 @@ export class AccountStatementPageComponent implements OnInit {
     const totalWithInt = purchase.singlePaymentTotalWithInterest ?? purchase.totalCredit;
     const dueStr = this.formatShortDate(purchase.singlePaymentDueDate);
     return `${purchase.summaryDescription} · pago único · ${this.formatMoney(totalWithInt, currency)} con interés al ${dueStr}`;
+  }
+
+  /**
+   * Resolves semantic Tailwind badge classes for a purchase status label.
+   *
+   * @param purchase AccountPurchaseItem row.
+   * @returns Distinct semantic pill classes (sky-blue for Pendiente al corte, green Al día, amber Con atraso, red Vencida).
+   */
+  public purchaseBadgeClasses(purchase: AccountPurchaseItem): string {
+    const label = (purchase.statusLabel ?? '').toLowerCase();
+    if (label.includes('vencid') || label.includes('bloquead') || purchase.overdueInstallmentNumber !== null) {
+      return 'bg-danger-bg text-danger border border-danger-border';
+    }
+    if (label.includes('atraso')) {
+      return 'bg-grace-bg text-grace-text border border-grace-border';
+    }
+    if (label.includes('al d') || label.includes('pagad') || label.includes('cancelad')) {
+      return 'bg-emerald-soft text-emerald border border-emerald-ring';
+    }
+    if (label.includes('pendiente') || label.includes('por vencer')) {
+      return 'bg-sky-50 text-sky-700 border border-sky-200';
+    }
+    return 'bg-gray-100 text-slate border border-border';
   }
 
   /**

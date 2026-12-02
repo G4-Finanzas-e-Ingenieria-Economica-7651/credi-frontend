@@ -804,13 +804,33 @@ describe('ClientFormPageComponent', () => {
       fixture.detectChanges();
       const dniValid = component.form.controls.documentNumber.valid;
 
-      // Switch to CE with 8 digits -> valid, then back to DNI with alpha -> invalid
-      component.form.patchValue({ documentType: 'CE', documentNumber: 'AB123456' });
+      // Switch to CE with 9 chars -> valid, then back to DNI with alpha -> invalid
+      component.form.patchValue({ documentType: 'CE', documentNumber: 'AB1234567' });
       fixture.detectChanges();
       const ceValid = component.form.controls.documentNumber.valid;
+      const ceMaxLen = docInput.getAttribute('maxlength');
+      component.form.patchValue({ documentType: 'OTRO', documentNumber: 'AB-123456' });
+      fixture.detectChanges();
+      const otroValid = component.form.controls.documentNumber.valid;
+      const otroMaxLen = docInput.getAttribute('maxlength');
       component.form.controls.documentType.setValue('DNI');
       fixture.detectChanges();
       const revalidatedInvalidOnDni = component.form.controls.documentNumber.invalid;
+      const dniMaxLen = docInput.getAttribute('maxlength');
+
+      // Reject letters inside phone and invalid characters inside names/username
+      component.form.patchValue({
+        phone: '+51 987 654 321sasd',
+        firstName: 'Maria 123',
+        username: 'ab',
+      });
+      component.form.controls.phone.markAsTouched();
+      component.form.controls.firstName.markAsTouched();
+      component.form.controls.username.markAsTouched();
+      fixture.detectChanges();
+      const invalidPhoneMsg = component.phoneErrorMessage();
+      const invalidNameMsg = component.personNameErrorMessage('firstName', 'los nombres');
+      const invalidUserMsg = component.usernameErrorMessage();
 
       // Act: M-08 #client-comp-type select & capDays > 0 when NOMINAL
       compTypeSelect.value = 'NOMINAL';
@@ -832,7 +852,17 @@ describe('ClientFormPageComponent', () => {
       expect(dniInvalidMsg).toContain('8 dígitos');
       expect(dniValid).toBeTrue();
       expect(ceValid).toBeTrue();
+      expect(ceMaxLen).toBe('12');
+      expect(otroValid).toBeTrue();
+      expect(otroMaxLen).toBe('20');
       expect(revalidatedInvalidOnDni).toBeTrue();
+      expect(dniMaxLen).toBe('8');
+      expect(component.form.controls.phone.invalid).toBeTrue();
+      expect(invalidPhoneMsg).toContain('celular peruano válido');
+      expect(component.form.controls.firstName.invalid).toBeTrue();
+      expect(invalidNameMsg).toContain('solo pueden contener letras');
+      expect(component.form.controls.username.invalid).toBeTrue();
+      expect(invalidUserMsg).toContain('entre 3 y 120');
       expect(component.form.controls.compRateType.value).toBe('NOMINAL');
       expect(component.form.controls.compCapDays.enabled).toBeTrue();
       expect(zeroCapInvalid).toBeTrue();

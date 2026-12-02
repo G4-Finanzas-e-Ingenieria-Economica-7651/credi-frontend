@@ -548,68 +548,64 @@ describe('DemoConsolePageComponent', () => {
     });
   });
 
-  describe('Autofill', () => {
-    it('should send the action ops to the app when the pointer reaches an automated action', () => {
+  describe('Autofill (Manual-first)', () => {
+    it('should NOT send demo-run automatically when advancing steps or actions', () => {
       // Arrange
       setup();
 
-      // Act: step 0 actions are preparation (never automated), entering step 1 runs its first action
-      next(2);
+      // Act: advance through step 0 and into step 1 automated actions
+      next(3);
+
+      // Assert: advancing never fires demo-run automatically
+      expect(text('demo-step-counter')).toBe('Paso 1 de 3');
+      expect(channel.sent('demo-run')).toEqual([]);
+      expect(text('demo-autofill-status')).toBe('✎ Modo manual (respaldo disponible)');
+    });
+
+    it('should open the step route in the visible tab only when "Abrir vista en pestaña" is clicked', () => {
+      // Arrange
+      setup({ storedStep: 1, storedAction: 0 });
+      expect(channel.sent('demo-run')).toEqual([]);
+
+      // Act
+      click('demo-open-view-btn');
 
       // Assert
       expect(channel.sent('demo-run').length).toBe(1);
       expect(lastRun()).toEqual(
         jasmine.objectContaining({
-          key: 'login-tienda.perfiles',
+          key: 'login-tienda.open-view',
           window: 'tienda',
-          ops: AUTOMATION['login-tienda.perfiles'],
+          ops: [{ op: 'navigate', url: '/login' }],
         }),
       );
-      expect(text('demo-autofill-status')).toContain('cargando');
     });
 
-    it('should run the next action on Siguiente and show manual state for actions without automation', () => {
+    it('should show manual state for actions without automation and disable backup autofill', () => {
       // Arrange
-      setup({ storedStep: 1 });
-
-      // Act
-      next();
-
-      // Assert
-      expect(lastRun()['key']).toBe('login-tienda.credenciales');
-
-      // Act
-      click('demo-prev-btn');
-      click('demo-prev-btn');
-
-      // Assert: previous never runs anything, and cancels the pending run
-      expect(channel.sent('demo-run').length).toBe(1);
-      expect(channel.sent('demo-cancel').length).toBeGreaterThanOrEqual(1);
-
-      // Act
-      click('demo-prev-btn');
+      setup({ storedStep: 0, storedAction: 0 });
 
       // Assert
       expect(text('demo-autofill-status')).toBe('✎ Acción manual');
-      expect(q<HTMLButtonElement>('demo-repeat-action-btn')?.disabled).toBeTrue();
+      expect(q<HTMLButtonElement>('demo-autofill-btn')?.disabled).toBeTrue();
     });
 
-    it('should re-run the current action with "Repetir acción"', () => {
+    it('should run the current action only when "Auto-llenar (respaldo)" is clicked', () => {
       // Arrange
       setup({ storedStep: 1, storedAction: 1 });
-      expect(q<HTMLButtonElement>('demo-repeat-action-btn')?.disabled).toBeFalse();
-      expect(text('demo-autofill-status')).toContain('Autollenado listo');
+      expect(q<HTMLButtonElement>('demo-autofill-btn')?.disabled).toBeFalse();
+      expect(text('demo-autofill-status')).toContain('Modo manual');
 
       // Act
-      click('demo-repeat-action-btn');
+      click('demo-autofill-btn');
 
       // Assert
       expect(channel.sent('demo-run').length).toBe(1);
       expect(lastRun()['key']).toBe('login-tienda.credenciales');
       expect(text('demo-autofill-status')).toContain('cargando');
 
-      // Act
-      click('demo-repeat-action-btn');
+      // Act: inline backup button also triggers it
+      click('demo-autofill-backup-inline');
 
       // Assert
       expect(channel.sent('demo-run').length).toBe(2);
@@ -617,8 +613,8 @@ describe('DemoConsolePageComponent', () => {
 
     it('should show "datos cargados" when the app reports ok', () => {
       // Arrange
-      setup({ storedStep: 1, storedAction: 0 });
-      next();
+      setup({ storedStep: 1, storedAction: 1 });
+      click('demo-autofill-btn');
 
       // Act
       receive({ type: 'demo-run-result', runId: lastRun()['runId'], status: 'ok' });
@@ -631,7 +627,7 @@ describe('DemoConsolePageComponent', () => {
     it('should ask to switch tab when the visible tab does not match', () => {
       // Arrange
       setup({ storedStep: 2, storedAction: 0 });
-      click('demo-repeat-action-btn');
+      click('demo-autofill-btn');
 
       // Act
       receive({
@@ -649,7 +645,7 @@ describe('DemoConsolePageComponent', () => {
     it('should name the María tab for client steps', () => {
       // Arrange
       setup({ storedStep: 3, storedAction: 0 });
-      click('demo-repeat-action-btn');
+      click('demo-autofill-btn');
 
       // Act
       receive({
@@ -667,7 +663,7 @@ describe('DemoConsolePageComponent', () => {
     it('should list the fields to type by hand from the failing one onward', () => {
       // Arrange
       setup({ storedStep: 1, storedAction: 1 });
-      click('demo-repeat-action-btn');
+      click('demo-autofill-btn');
 
       // Act
       receive({
@@ -688,7 +684,7 @@ describe('DemoConsolePageComponent', () => {
     it('should list every field when the failure is not tied to one', () => {
       // Arrange
       setup({ storedStep: 1, storedAction: 1 });
-      click('demo-repeat-action-btn');
+      click('demo-autofill-btn');
 
       // Act
       receive({ type: 'demo-run-result', runId: lastRun()['runId'], status: 'error', detail: 'x' });
@@ -703,7 +699,7 @@ describe('DemoConsolePageComponent', () => {
       setup({ storedStep: 1, storedAction: 1 });
       jasmine.clock().install();
       try {
-        click('demo-repeat-action-btn');
+        click('demo-autofill-btn');
 
         // Act
         jasmine.clock().tick(3000);
@@ -739,7 +735,7 @@ describe('DemoConsolePageComponent', () => {
     });
 
     it('should point the manual payment refresh at María instead of the store tab', () => {
-      const storedStep = DEMO_SCRIPT.findIndex((step) => step.id === 'cobro-maria');
+      const storedStep = DEMO_SCRIPT.findIndex((step) => step.id === 'paso-09');
       const storedAction = DEMO_SCRIPT[storedStep].actions.findIndex((action) => action.id === 'portal');
       setup({ steps: DEMO_SCRIPT, storedStep, storedAction });
 
@@ -754,29 +750,29 @@ describe('DemoConsolePageComponent', () => {
       expect(text('demo-visible-tab')).toBe('Pestaña visible: María');
     });
 
-    for (const actionId of ['enviar', 'verificar']) {
-      it(`should accept the visible signed-out tab during the manual affiliation action ${actionId}`, () => {
-        const storedStep = DEMO_SCRIPT.findIndex((step) => step.id === 'afiliacion-tienda');
-        const storedAction = DEMO_SCRIPT[storedStep].actions.findIndex((action) => action.id === actionId);
-        setup({ steps: DEMO_SCRIPT, storedStep, storedAction });
+    it('should accept a visible signed-out tab when an action sets requiresGuest', () => {
+      const guestStep: DemoStep = {
+        ...STEPS[1],
+        actions: [{ id: 'enviar', do: 'Enviar solicitud', requiresGuest: true }],
+      };
+      setup({ steps: [STEPS[0], guestStep], storedStep: 1, storedAction: 0 });
 
-        receive({ type: 'demo-presence', tabId: 'store', visible: true, state: 'guest', path: '/afiliar-tienda' });
+      receive({ type: 'demo-presence', tabId: 'store', visible: true, state: 'guest', path: '/afiliar-tienda' });
 
-        expect(text('demo-visible-tab')).toBe('Pestaña visible: Sin sesión');
-        expect(text('demo-autofill-status')).toBe('✎ Acción manual');
-      });
-    }
+      expect(text('demo-visible-tab')).toBe('Pestaña visible: Sin sesión');
+      expect(text('demo-autofill-status')).toBe('✎ Acción manual');
+    });
 
-    it('should send an automated action to its tab override', () => {
+    it('should send a backup automated action to its tab override', () => {
       const clientStep = STEPS[3];
       const steps: readonly DemoStep[] = [STEPS[0], {
         ...clientStep,
         window: 'tienda',
         actions: [{ ...clientStep.actions[0], window: 'cliente' }],
       }];
-      setup({ steps });
+      setup({ steps, storedStep: 1, storedAction: 0 });
 
-      next(2);
+      click('demo-autofill-btn');
 
       expect(lastRun()).toEqual(jasmine.objectContaining({ key: 'cliente.abrir', window: 'cliente' }));
     });
@@ -809,14 +805,22 @@ describe('DemoConsolePageComponent', () => {
       expect(text('demo-visible-tab')).toBe('Pestaña visible: Sin sesión');
     });
 
-    it('should render fields as label → value rows and the button to press', () => {
-      // Arrange / Act
+    it('should render fields with 1-click Copy buttons and copy the field value', () => {
+      // Arrange
       setup({ storedStep: 1, storedAction: 1 });
+      const writeText = spyOn(navigator.clipboard, 'writeText').and.returnValue(Promise.resolve());
 
       // Assert
-      expect(text('demo-field-0')).toBe('Usuario → admin@donjose.pe');
-      expect(text('demo-field-1')).toBe('Contraseña → Secreta2026!');
+      expect(text('demo-field-0')).toContain('Usuario → admin@donjose.pe');
+      expect(text('demo-field-1')).toContain('Contraseña → Secreta2026!');
       expect(text('demo-press')).toBe('Pulsa «Iniciar sesión»');
+
+      // Act
+      click('demo-copy-field-0');
+      click('demo-copy-field-1');
+
+      // Assert
+      expect(writeText.calls.allArgs()).toEqual([['admin@donjose.pe'], ['Secreta2026!']]);
     });
 
     it('should not run anything for the preparation window', () => {
@@ -828,6 +832,7 @@ describe('DemoConsolePageComponent', () => {
 
       // Assert
       expect(channel.sent('demo-run')).toEqual([]);
+      expect(q('demo-open-view-btn')).toBeNull();
     });
   });
 
@@ -1057,28 +1062,24 @@ describe('DemoConsolePageComponent', () => {
 
     it('should show the installment figures and receipt only on their corresponding actions', () => {
       // Arrange
-      const purchase = DEMO_SCRIPT.find((step) => step.id === 'pos-compra-en-cuotas')!;
+      const purchase = DEMO_SCRIPT.find((step) => step.id === 'paso-05')!;
       setup({ steps: [STEPS[0], purchase], storedStep: 1, storedAction: 0 });
 
       // Assert
       expect(q('demo-show')?.parentElement?.hidden).toBeTrue();
 
       // Act
-      click(`demo-action-${purchase.actions.findIndex((action) => action.id === 'gracia')}`);
+      click(`demo-action-${purchase.actions.findIndex((action) => action.id === 'auditoria')}`);
 
       // Assert
-      expect(text('demo-show')).toContain('3 × S/ 63.49');
+      expect(text('demo-show')).toContain('3 cuotas de S/ 63.49');
       expect(text('demo-show')).not.toContain('REC-9106');
 
       // Act
       click(`demo-action-${purchase.actions.findIndex((action) => action.id === 'registrar')}`);
-      expect(q('demo-show')?.parentElement?.hidden).toBeTrue();
-
-      // Act
-      click(`demo-action-${purchase.actions.findIndex((action) => action.id === 'ticket')}`);
 
       // Assert
-      expect(text('demo-show')).toBe('Compra registrada · REC-9106');
+      expect(text('demo-show')).toBe('Compra registrada · Ticket REC-9106');
     });
 
     it('should render Si preguntan as collapsible question and answer items', () => {
@@ -1223,7 +1224,7 @@ describe('DemoConsolePageComponent', () => {
       expect(text('demo-server-pill')).toBe('Servidor listo');
     });
 
-    it('should show the elapsed timer and reset it on click', () => {
+    it('should show the elapsed timer with 10:00 pacing and reset it on click', () => {
       // Arrange
       setup();
 
@@ -1231,7 +1232,59 @@ describe('DemoConsolePageComponent', () => {
       click('demo-timer');
 
       // Assert
-      expect(text('demo-timer')).toBe('00:00');
+      expect(text('demo-timer')).toBe('00:00 / 10:00');
+      expect(q('demo-timer')?.className).toContain('bg-emerald-soft');
+    });
+
+    it('should switch between Expo 10 min and Extra / Preguntas tracks', () => {
+      // Arrange
+      setup({ steps: DEMO_SCRIPT });
+      expect(text('demo-track-main')).toContain('Expo 10 min (13)');
+      expect(text('demo-track-extra')).toContain('Extra / Preguntas (4)');
+      expect(text('demo-step-counter')).toBe('Paso 0 de 12');
+
+      // Act
+      click('demo-track-extra');
+
+      // Assert
+      expect(text('demo-step-counter')).toBe('Extra 1 de 4');
+      expect(text('demo-step-title')).toContain('Validaciones');
+
+      // Act: switch back
+      click('demo-track-main');
+      expect(text('demo-step-counter')).toBe('Paso 0 de 12');
+    });
+
+    it('should render guide screenshot, zoom modal, prepared voucher modal and drawer', () => {
+      // Arrange
+      const paso09Index = DEMO_SCRIPT.findIndex((s) => s.id === 'paso-09');
+      setup({ steps: DEMO_SCRIPT, storedStep: paso09Index, storedAction: 0 });
+      const writeText = spyOn(navigator.clipboard, 'writeText').and.returnValue(Promise.resolve());
+
+      // Assert: guide card and voucher banner
+      expect(q('demo-guide-card')).not.toBeNull();
+      expect(text('demo-guide-caption')).toContain('OP-778219');
+      expect(text('demo-step-time-range')).toBe('06:20 - 07:30');
+      expect(q('demo-say')?.className).toContain('whitespace-pre-line');
+
+      // Act: zoom guide modal
+      click('demo-guide-zoom-btn');
+      expect(q<HTMLDialogElement>('demo-guide-dialog')?.open).toBeTrue();
+      click('demo-guide-close');
+      expect(q<HTMLDialogElement>('demo-guide-dialog')?.open).toBeFalse();
+
+      // Act: open prepared voucher modal and copy operation
+      click('demo-voucher-btn');
+      expect(q<HTMLDialogElement>('demo-voucher-dialog')?.open).toBeTrue();
+      expect(text('demo-voucher-modal-op')).toBe('OP-778219');
+      click('demo-voucher-copy-op');
+      expect(writeText).toHaveBeenCalledWith('OP-778219');
+      click('demo-voucher-close');
+
+      // Act: open header vouchers drawer
+      click('demo-vouchers-drawer-btn');
+      expect(q('demo-vouchers-drawer')).not.toBeNull();
+      expect(text('demo-vouchers-drawer')).toContain('OP-884310');
     });
   });
 });

@@ -12,6 +12,11 @@ import {
   formatDateDDMMYYYY,
   formatDateTimeDDMMYYYY,
 } from '../../core/utils/format.util';
+import {
+  peruvianPhoneValidator,
+  rucValidator,
+  trimmedNonBlankValidator,
+} from '../../core/validators/credi-validators';
 import { FieldHelpComponent } from '../../shared/components/field-help/field-help.component';
 import { OutlineIconComponent } from '../../shared/components/outline-icon/outline-icon.component';
 import { ShellLayoutComponent } from '../../shared/components/shell-layout/shell-layout.component';
@@ -426,7 +431,9 @@ const BUSINESS_LINES = [
                 class="credi-input tabular-nums"
               />
               @if (formSubmitted() && storeForm.controls.phone.invalid) {
-                <p class="text-xs text-danger mt-1">Ingresa un teléfono de contacto válido.</p>
+                <p class="text-xs text-danger mt-1">
+                  Ingresa un celular peruano válido (ej. 987654321 o +51 987 654 321).
+                </p>
               } @else {
                 <p class="text-xs text-muted mt-1">9 dígitos.</p>
               }
@@ -753,11 +760,11 @@ export class AdminStoresPageComponent implements OnInit {
 
   /** Reactive store registration form. */
   public readonly storeForm = this.fb.nonNullable.group({
-    ruc: ['', [Validators.required, Validators.pattern(/^\d{11}$/)]],
-    commercialName: ['', [Validators.required, Validators.maxLength(120)]],
+    ruc: ['', [Validators.required, rucValidator()]],
+    commercialName: ['', [Validators.required, trimmedNonBlankValidator(), Validators.maxLength(120)]],
     businessLine: ['Bodega', [Validators.required]],
-    address: ['', [Validators.required, Validators.maxLength(200)]],
-    phone: ['', [Validators.required, Validators.minLength(9), Validators.maxLength(20)]],
+    address: ['', [Validators.required, trimmedNonBlankValidator(), Validators.maxLength(200)]],
+    phone: ['', [Validators.required, peruvianPhoneValidator(), Validators.maxLength(20)]],
     adminEmail: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
   });
 
