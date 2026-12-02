@@ -1,6 +1,6 @@
 import { InjectionToken } from '@angular/core';
 import { Router } from '@angular/router';
-import { DemoOp } from './demo-protocol';
+import { DemoFillOp, DemoOp } from './demo-protocol';
 
 /** Timings of the autofill; shortened in tests. */
 export interface DemoTiming {
@@ -125,6 +125,10 @@ export class DemoOpRunner {
       }
       await this.execute(op, isCancelled);
     }
+    const verifiedFills = ops.filter((op): op is DemoFillOp => op.op === 'fill' && op.verify === true);
+    if (verifiedFills.length > 0) {
+      await this.verifyFills(verifiedFills, isCancelled);
+    }
   }
 
   private async execute(op: DemoOp, isCancelled: () => boolean): Promise<void> {
@@ -137,7 +141,7 @@ export class DemoOpRunner {
       case 'wait':
         return this.sleep(op.ms);
       case 'fill':
-        return this.fill(op.testid, op.value, op.blur === true, op.field, isCancelled);
+        return this.fill(op, isCancelled);
       case 'select':
         return this.select(op.testid, op.value, op.optional === true, op.field, isCancelled);
       case 'check':
@@ -164,10 +168,7 @@ export class DemoOpRunner {
   }
 
   private async fill(
-    testid: string,
-    value: string,
-    blur: boolean,
-    field: string | undefined,
+    { testid, value, instant, blur, field }: DemoFillOp,
     isCancelled: () => boolean,
   ): Promise<void> {
     const el = await this.waitForElement(testid, { enabled: true, field }, isCancelled);
@@ -176,7 +177,14 @@ export class DemoOpRunner {
     }
     this.reveal(el);
     el.focus({ preventScroll: true });
-    if (el instanceof HTMLInputElement && INSTANT_INPUT_TYPES.has(el.type)) {
+    if (instant && el.value === value) {
+      if (blur) {
+        this.blur(el);
+      }
+      this.flash(el);
+      return;
+    }
+    if (instant || (el instanceof HTMLInputElement && INSTANT_INPUT_TYPES.has(el.type))) {
       this.setNativeValue(el, value);
       this.dispatch(el, 'input');
     } else {
@@ -198,6 +206,34 @@ export class DemoOpRunner {
       this.blur(el);
     }
     this.flash(el);
+  }
+
+  private async verifyFills(fills: readonly DemoFillOp[], isCancelled: () => boolean): Promise<void> {
+    // Check the current DOM together after focus changes and deferred form updates have run.
+    await this.sleep(this.timing.pollMs);
+    if (isCancelled()) {
+      throw new DemoRunCancelledError();
+    }
+    const missing = fills.filter((op) => !this.hasFilledValue(op));
+    if (missing.length === 0) {
+      return;
+    }
+    for (const op of missing) {
+      await this.fill(op, isCancelled);
+    }
+    await this.sleep(this.timing.pollMs);
+    if (isCancelled()) {
+      throw new DemoRunCancelledError();
+    }
+    const failed = fills.find((op) => !this.hasFilledValue(op));
+    if (failed) {
+      throw new DemoOpError(`No se conservó el valor en «${failed.field ?? failed.testid}»`, failed.field);
+    }
+  }
+
+  private hasFilledValue({ testid, value }: DemoFillOp): boolean {
+    const el = this.findElement(testid);
+    return (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.value === value;
   }
 
   private async select(
@@ -278,7 +314,8 @@ export class DemoOpRunner {
   private findElement(testid: string): HTMLElement | null {
     const escaped = testid.replace(/["\\]/g, '\\$&');
     const all = Array.from(this.doc.querySelectorAll<HTMLElement>(`[data-testid="${escaped}"]`));
-    return all.find((el) => el.getClientRects().length > 0) ?? null;
+    // A collapsed <details> can still report layout rectangles for its hidden content.
+    return all.find((el) => el.checkVisibility?.() ?? (el.getClientRects().length > 0)) ?? null;
   }
 
   private async waitForElement(

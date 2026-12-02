@@ -738,6 +738,49 @@ describe('DemoConsolePageComponent', () => {
       expect(text('demo-visible-tab')).toBe('Pestaña visible: Tienda');
     });
 
+    it('should point the manual payment refresh at María instead of the store tab', () => {
+      const storedStep = DEMO_SCRIPT.findIndex((step) => step.id === 'cobro-maria');
+      const storedAction = DEMO_SCRIPT[storedStep].actions.findIndex((action) => action.id === 'portal');
+      setup({ steps: DEMO_SCRIPT, storedStep, storedAction });
+
+      receive({ type: 'demo-presence', tabId: 'store', visible: true, state: 'tienda', path: '/store/collections' });
+      expect(text('demo-step-window')).toBe('María');
+      expect(text('demo-visible-tab')).toBe('Pestaña visible: Tienda · cambia a María');
+      expect(text('demo-autofill-status')).toBe('✎ Acción manual');
+      expect(channel.sent('demo-run')).toEqual([]);
+
+      receive({ type: 'demo-presence', tabId: 'store', visible: false, state: 'tienda', path: '/store/collections' });
+      receive({ type: 'demo-presence', tabId: 'customer', visible: true, state: 'cliente', path: '/client/account' });
+      expect(text('demo-visible-tab')).toBe('Pestaña visible: María');
+    });
+
+    for (const actionId of ['enviar', 'verificar']) {
+      it(`should accept the visible signed-out tab during the manual affiliation action ${actionId}`, () => {
+        const storedStep = DEMO_SCRIPT.findIndex((step) => step.id === 'afiliacion-tienda');
+        const storedAction = DEMO_SCRIPT[storedStep].actions.findIndex((action) => action.id === actionId);
+        setup({ steps: DEMO_SCRIPT, storedStep, storedAction });
+
+        receive({ type: 'demo-presence', tabId: 'store', visible: true, state: 'guest', path: '/afiliar-tienda' });
+
+        expect(text('demo-visible-tab')).toBe('Pestaña visible: Sin sesión');
+        expect(text('demo-autofill-status')).toBe('✎ Acción manual');
+      });
+    }
+
+    it('should send an automated action to its tab override', () => {
+      const clientStep = STEPS[3];
+      const steps: readonly DemoStep[] = [STEPS[0], {
+        ...clientStep,
+        window: 'tienda',
+        actions: [{ ...clientStep.actions[0], window: 'cliente' }],
+      }];
+      setup({ steps });
+
+      next(2);
+
+      expect(lastRun()).toEqual(jasmine.objectContaining({ key: 'cliente.abrir', window: 'cliente' }));
+    });
+
     it('should accept a signed-out tab on login screens and ask for one otherwise', () => {
       // Arrange: login-tienda.perfiles opens /login, which needs a tab without session
       setup({ storedStep: 1, storedAction: 0 });
@@ -1021,14 +1064,18 @@ describe('DemoConsolePageComponent', () => {
       expect(q('demo-show')?.parentElement?.hidden).toBeTrue();
 
       // Act
-      click('demo-action-1');
+      click(`demo-action-${purchase.actions.findIndex((action) => action.id === 'gracia')}`);
 
       // Assert
       expect(text('demo-show')).toContain('3 × S/ 63.49');
       expect(text('demo-show')).not.toContain('REC-9106');
 
       // Act
-      click('demo-action-4');
+      click(`demo-action-${purchase.actions.findIndex((action) => action.id === 'registrar')}`);
+      expect(q('demo-show')?.parentElement?.hidden).toBeTrue();
+
+      // Act
+      click(`demo-action-${purchase.actions.findIndex((action) => action.id === 'ticket')}`);
 
       // Assert
       expect(text('demo-show')).toBe('Compra registrada · REC-9106');

@@ -45,8 +45,12 @@ export interface DemoWaitOp {
 export interface DemoFillOp extends DemoElementOp {
   readonly op: 'fill';
   readonly value: string;
+  /** Sets the whole value at once when partial values have side effects. */
+  readonly instant?: boolean;
   /** Blurs the field afterwards so validation messages appear. */
   readonly blur?: boolean;
+  /** Verifies the live value after the action settles and retries the fill once if needed. */
+  readonly verify?: boolean;
 }
 
 /** Selects an option of a native select, by value or by (accent-insensitive) option text. */
@@ -139,6 +143,8 @@ export interface DemoPresenceMessage {
   readonly type: 'demo-presence';
   readonly tabId: string;
   readonly visible: boolean;
+  /** Last time the presenter activated this tab. Polling for presence leaves this untouched. */
+  readonly activeAt?: number;
   readonly state: DemoTabState;
   readonly path: string;
 }
@@ -162,17 +168,20 @@ export function asTypedMessage(data: unknown): { type: string } | null {
   return typeof (data as { type?: unknown }).type === 'string' ? (data as { type: string }) : null;
 }
 
-/** App URLs that only a signed-out tab can open (guestOnlyGuard routes). */
+/** Routes and controls for screens guarded by guestOnlyGuard. */
 const GUEST_URL_PREFIXES = ['/login', '/afiliar-tienda'];
+const GUEST_TESTID_PREFIXES = ['login-', 'affiliation-'];
 
 /**
- * Tells whether the ops need a signed-out tab (they open /login or /afiliar-tienda).
+ * Tells whether the ops open or interact with a signed-out screen.
  *
  * @param ops Ops of the run.
  * @returns True when the run must happen on a tab without a session.
  */
 export function opsRequireGuest(ops: readonly DemoOp[]): boolean {
   return ops.some(
-    (op) => op.op === 'navigate' && GUEST_URL_PREFIXES.some((prefix) => op.url.startsWith(prefix)),
+    (op) =>
+      (op.op === 'navigate' && GUEST_URL_PREFIXES.some((prefix) => op.url.startsWith(prefix))) ||
+      ('testid' in op && GUEST_TESTID_PREFIXES.some((prefix) => op.testid.startsWith(prefix))),
   );
 }

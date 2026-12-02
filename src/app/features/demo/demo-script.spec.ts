@@ -16,6 +16,10 @@ function isFilled(value: string | undefined): boolean {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function countSentences(value: string): number {
+  return value.match(/[.!?](?=\s|$)/g)?.length ?? 0;
+}
+
 describe('DEMO_SCRIPT integrity', () => {
   it('should contain at least one step', () => {
     expect(DEMO_SCRIPT.length).toBeGreaterThan(0);
@@ -33,6 +37,8 @@ describe('DEMO_SCRIPT integrity', () => {
         expect(isFilled(step.section)).withContext('section').toBeTrue();
         expect(isFilled(step.title)).withContext('title').toBeTrue();
         expect(isFilled(step.say)).withContext('say').toBeTrue();
+        expect(countSentences(step.say)).withContext('intro').toBeGreaterThanOrEqual(2);
+        expect(countSentences(step.say)).withContext('intro').toBeLessThanOrEqual(3);
       });
 
       it('should have a positive duration and a known window', () => {
@@ -51,12 +57,13 @@ describe('DEMO_SCRIPT integrity', () => {
         step.actions.forEach((a) => {
           expect(KEBAB_CASE.test(a.id)).withContext(`action id "${a.id}"`).toBeTrue();
           expect(isFilled(a.do)).withContext(`${a.id}.do`).toBeTrue();
-          if (a.say !== undefined) {
-            expect(isFilled(a.say)).withContext(`${a.id}.say`).toBeTrue();
-          }
+          const sentences = countSentences(a.say ?? '');
+          expect(sentences).withContext(`${a.id}.say`).toBeGreaterThanOrEqual(2);
+          expect(sentences).withContext(`${a.id}.say`).toBeLessThanOrEqual(4);
           if (a.press !== undefined) {
             expect(isFilled(a.press)).withContext(`${a.id}.press`).toBeTrue();
           }
+          expect(a.show).withContext(`${a.id}.show must be explicit`).toBeDefined();
           (a.show ?? []).forEach((s) => expect(isFilled(s)).withContext(`${a.id}.show`).toBeTrue());
           (a.fields ?? []).forEach((f) => {
             expect(isFilled(f.label)).withContext(`${a.id} field label`).toBeTrue();
@@ -102,12 +109,49 @@ describe('DEMO_AUTOMATION integrity', () => {
     DEMO_SCRIPT.forEach((step) =>
       step.actions
         .filter((a) => (a.fields ?? []).length > 0)
-        .forEach((a) =>
-          expect(DEMO_AUTOMATION[`${step.id}.${a.id}`])
-            .withContext(`${step.id}.${a.id} has fields`)
-            .toBeDefined(),
-        ),
+        .forEach((action) => {
+          const key = `${step.id}.${action.id}`;
+          const ops = DEMO_AUTOMATION[key] ?? [];
+          const automatedFields = ops.flatMap((op) => ('field' in op && op.field ? [op.field] : []));
+          action.fields?.forEach(({ label }) => {
+            expect(automatedFields).withContext(`${key}: ${label}`).toContain(label);
+          });
+        }),
     );
+  });
+
+  it('should navigate only on a screen-opening action within each step', () => {
+    for (const step of DEMO_SCRIPT) {
+      let previousRoute: string | undefined;
+      for (const action of step.actions) {
+        const key = `${step.id}.${action.id}`;
+        const ops = DEMO_AUTOMATION[key] ?? [];
+        const navigation = ops.filter((op) => op.op === 'navigate');
+        expect(navigation.length).withContext(key).toBeLessThanOrEqual(1);
+        if (navigation.length === 0) {
+          continue;
+        }
+        const route = navigation[0].url.split('?')[0];
+        expect(route === previousRoute).withContext(`${key} revisits ${route}`).toBeFalse();
+        expect(ops.map((op) => op.op)).withContext(key).toEqual(['navigate', 'waitFor']);
+        expect(action.fields ?? []).withContext(key).toEqual([]);
+        previousRoute = route;
+      }
+    }
+  });
+
+  it('should continue on the existing screen at in-place step boundaries', () => {
+    const continuations = [
+      'elena-tasa-nominal.abrir',
+      'pos-compra-en-cuotas.cliente',
+      'ticket-pendiente.imprimir',
+      'cobro-maria.medio',
+      'jorge-tasas-pactadas.cerrar-comprobante',
+      'jorge-tasas-pactadas.total',
+    ];
+    for (const key of continuations) {
+      expect((DEMO_AUTOMATION[key] ?? []).some((op) => op.op === 'navigate')).withContext(key).toBeFalse();
+    }
   });
 
   it('should not automate the preparation window', () => {
@@ -157,6 +201,15 @@ describe('DEMO_AUTOMATION integrity', () => {
         .withContext(key)
         .toBeTrue();
     });
+  });
+
+  it('should verify that both credentials survive every login action', () => {
+    for (const key of ['login-tienda.credenciales', 'portal-maria.credenciales', 'admin-sistema.login']) {
+      const verifiedFields = DEMO_AUTOMATION[key].flatMap((op) =>
+        op.op === 'fill' && op.verify ? [op.testid] : [],
+      );
+      expect(verifiedFields).withContext(key).toEqual(['login-identifier-input', 'login-password-input']);
+    }
   });
 });
 

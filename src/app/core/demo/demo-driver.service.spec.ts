@@ -9,7 +9,12 @@ import { DEMO_KEY_STORAGE_KEY } from '../../features/demo/demo-api.service';
 import { DEMO_CHANNEL_FACTORY, DEMO_PATHNAME } from '../../features/demo/demo-sync.service';
 import { AuthService } from '../auth/auth.service';
 import { UserRole } from '../models/domain.models';
-import { DEMO_PENDING_TTL_MS, DEMO_RUN_CLAIMS_KEY, DemoDriverService } from './demo-driver.service';
+import {
+  DEMO_ACTIVE_TAB_KEY,
+  DEMO_PENDING_TTL_MS,
+  DEMO_RUN_CLAIMS_KEY,
+  DemoDriverService,
+} from './demo-driver.service';
 import { DEMO_TIMING } from './demo-op-runner';
 import { DemoOp, DemoRunMessage, DemoTabRole } from './demo-protocol';
 
@@ -88,6 +93,7 @@ describe('DemoDriverService', () => {
   const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 40));
 
   afterEach(() => {
+    localStorage.removeItem(DEMO_ACTIVE_TAB_KEY);
     localStorage.removeItem(DEMO_KEY_STORAGE_KEY);
     localStorage.removeItem(DEMO_RUN_CLAIMS_KEY);
   });
@@ -191,6 +197,20 @@ describe('DemoDriverService', () => {
 
       // Assert
       expect(channel.sent('demo-presence').length).toBe(before + 1);
+    });
+
+    it('should withdraw visible presence on pagehide and announce again on pageshow', () => {
+      setup();
+      window.dispatchEvent(new Event('focus'));
+      const tabId = localStorage.getItem(DEMO_ACTIVE_TAB_KEY);
+
+      window.dispatchEvent(new Event('pagehide'));
+      expect(visibility).toBe('visible');
+      expect(localStorage.getItem(DEMO_ACTIVE_TAB_KEY)).toBeNull();
+      expect(channel.sent('demo-presence').pop()).toEqual(jasmine.objectContaining({ tabId, visible: false }));
+
+      window.dispatchEvent(new Event('pageshow'));
+      expect(channel.sent('demo-presence').pop()).toEqual(jasmine.objectContaining({ tabId, visible: true }));
     });
   });
 
@@ -353,6 +373,33 @@ describe('DemoDriverService', () => {
       }
     });
 
+    it('should let the last active guest claim even when the console has focus and another visible guest receives the run first', async () => {
+      setup({ role: null });
+      spyOn(document, 'hasFocus').and.returnValue(false);
+      window.dispatchEvent(new Event('focus'));
+      const otherChannel = new FakeChannel();
+      const other = Injector.create({
+        parent: TestBed.inject(Injector),
+        providers: [
+          DemoDriverService,
+          { provide: DEMO_CHANNEL_FACTORY, useValue: () => otherChannel as unknown as BroadcastChannel },
+        ],
+      });
+      other.get(DemoDriverService).start();
+      const login = runMessage('r1', 'tienda', [{ op: 'navigate', url: '/login' }]);
+
+      try {
+        otherChannel.emit(login);
+        channel.emit(login);
+        await settle();
+
+        expect(otherChannel.sent('demo-run-claim')).toEqual([]);
+        expect(results()).toEqual([{ type: 'demo-run-result', runId: 'r1', status: 'ok' }]);
+      } finally {
+        other.destroy();
+      }
+    });
+
     it('should refuse a login action on a signed-in tab', async () => {
       // Arrange
       setup({ role: 'ADMIN_NEGOCIO' });
@@ -366,6 +413,34 @@ describe('DemoDriverService', () => {
         { type: 'demo-run-result', runId: 'r1', status: 'wrong-tab', needs: 'guest', actual: 'tienda' },
       ]);
     });
+
+    for (const testid of ['login-identifier-input', 'affiliation-ruc-input']) {
+      it(`should fill ${testid} after sign-out without navigating again`, async () => {
+        setup();
+        const navigate = spyOn(router, 'navigateByUrl').and.callThrough();
+        const input = document.createElement('input');
+        input.dataset['testid'] = testid;
+        document.body.appendChild(input);
+
+        try {
+          channel.emit(runMessage('r1', 'tienda', [{ op: 'fill', testid, value: 'prueba' }]));
+          await settle();
+          expect(results().pop()).toEqual(
+            { type: 'demo-run-result', runId: 'r1', status: 'wrong-tab', needs: 'guest', actual: 'tienda' },
+          );
+          expect(input.value).toBe('');
+
+          role.set(null);
+          setVisibility('visible');
+          await new Promise<void>((resolve) => setTimeout(resolve, 90));
+          expect(results().pop()).toEqual({ type: 'demo-run-result', runId: 'r1', status: 'ok' });
+          expect(input.value).toBe('prueba');
+          expect(navigate).not.toHaveBeenCalled();
+        } finally {
+          input.remove();
+        }
+      });
+    }
   });
 
   describe('Results, cancellation and expiry', () => {

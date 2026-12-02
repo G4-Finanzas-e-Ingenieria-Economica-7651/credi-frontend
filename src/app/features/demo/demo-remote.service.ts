@@ -44,6 +44,7 @@ export interface RemoteTab {
   readonly state: DemoTabState;
   readonly path: string;
   readonly seenAt: number;
+  readonly activeAt: number;
 }
 
 /**
@@ -71,7 +72,10 @@ export class DemoRemoteService {
   readonly tabs = this._tabs.asReadonly();
 
   /** The app tab that is visible right now, if any. */
-  readonly visibleTab = computed(() => this._tabs().find((tab) => tab.visible) ?? null);
+  readonly visibleTab = computed(() =>
+    this._tabs().reduce<RemoteTab | null>((current, tab) =>
+      tab.visible && (!current || tab.activeAt >= current.activeAt) ? tab : current, null),
+  );
 
   /** Starts listening and pinging (call when the console opens). */
   start(): void {
@@ -167,6 +171,7 @@ export class DemoRemoteService {
       state: message.state,
       path: message.path,
       seenAt: Date.now(),
+      activeAt: message.activeAt ?? 0,
     };
     this._tabs.update((tabs) => [...tabs.filter((t) => t.tabId !== tab.tabId), tab]);
   }

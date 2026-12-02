@@ -44,8 +44,8 @@ describe('DemoRemoteService', () => {
     service.start();
   }
 
-  function presence(tabId: string, visible: boolean, state: 'tienda' | 'cliente' | 'admin' | 'guest') {
-    channel?.emit({ type: 'demo-presence', tabId, visible, state, path: '/x' });
+  function presence(tabId: string, visible: boolean, state: 'tienda' | 'cliente' | 'admin' | 'guest', activeAt?: number) {
+    channel?.emit({ type: 'demo-presence', tabId, visible, state, path: '/x', activeAt });
   }
 
   function lastRunId(): string {
@@ -112,6 +112,21 @@ describe('DemoRemoteService', () => {
       expect(service.visibleTab()?.state).toBe('cliente');
       service.stop();
       discardPeriodicTasks();
+    }));
+
+    it('should follow the latest activation, ignore older ping replies and show a reloaded tab immediately', fakeAsync(() => {
+      setup();
+      presence('store', true, 'tienda', 10);
+      presence('customer', true, 'cliente', 20);
+      presence('store', true, 'tienda', 10);
+      expect(service.visibleTab()?.tabId).toBe('customer');
+
+      presence('store', false, 'tienda', 10);
+      presence('customer', false, 'cliente', 20);
+      expect(service.visibleTab()).toBeNull();
+      presence('customer-reloaded', true, 'cliente');
+      expect(service.visibleTab()?.tabId).toBe('customer-reloaded');
+      service.stop();
     }));
   });
 

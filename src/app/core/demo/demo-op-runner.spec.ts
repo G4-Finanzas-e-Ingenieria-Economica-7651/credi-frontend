@@ -26,6 +26,7 @@ const FAST: DemoTiming = { typingMinMs: 0, typingMaxMs: 0, pollMs: 5, timeoutMs:
       (change)="log('change')"
       (blur)="log('blur')"
     />
+    <input type="password" data-testid="password" />
     <p data-testid="echo">{{ echo() }}</p>
     <input type="date" data-testid="day" (input)="log('day-input')" (change)="log('day-change')" />
     <input type="text" data-testid="locked" [disabled]="locked()" />
@@ -130,6 +131,57 @@ describe('DemoOpRunner', () => {
       // Assert
       expect(host.events[0]).toBe('input:');
       expect(q<HTMLInputElement>('txt').value).toBe('ok');
+    });
+
+    it('should apply an instant fill without intermediate input events or repeat changes', async () => {
+      const op = { op: 'fill', testid: 'txt', value: 'Ana', instant: true } as const;
+      q<HTMLInputElement>('txt').value = 'viejo';
+
+      await runner.run([op, op], notCancelled);
+      fixture.detectChanges();
+
+      expect(host.events).toEqual(['input:Ana', 'change']);
+      expect(q('echo').textContent).toBe('Ana');
+    });
+
+    it('should refill both live inputs when the form is replaced after the credentials are entered', async () => {
+      const identifier = q<HTMLInputElement>('txt');
+      const password = q<HTMLInputElement>('password');
+      password.addEventListener('change', () => {
+        setTimeout(() => {
+          for (const input of [identifier, password]) {
+            const replacement = input.cloneNode() as HTMLInputElement;
+            replacement.value = '';
+            input.replaceWith(replacement);
+          }
+        }, 0);
+      }, { once: true });
+
+      await runner.run([
+        { op: 'fill', testid: 'txt', value: 'example-user', verify: true },
+        { op: 'fill', testid: 'password', value: 'example-value', verify: true },
+      ], notCancelled);
+
+      expect(q('txt')).not.toBe(identifier);
+      expect(q('password')).not.toBe(password);
+      expect(q<HTMLInputElement>('txt').value).toBe('example-user');
+      expect(q<HTMLInputElement>('password').value).toBe('example-value');
+    });
+
+    it('should report the field when a verified fill is cleared on both attempts', async () => {
+      const input = q<HTMLInputElement>('password');
+      const clear = jasmine.createSpy('clear').and.callFake(() => {
+        setTimeout(() => { input.value = ''; }, 0);
+      });
+      input.addEventListener('change', clear);
+
+      const failure = await runner.run([
+        { op: 'fill', testid: 'password', value: 'example-value', field: 'Contraseña', verify: true },
+      ], notCancelled).catch((err: unknown) => err);
+
+      expect(clear).toHaveBeenCalledTimes(2);
+      expect(failure).toBeInstanceOf(DemoOpError);
+      expect(failure).toEqual(jasmine.objectContaining({ field: 'Contraseña' }));
     });
 
     it('should fire blur when requested, even if the window does not own focus', async () => {
@@ -339,6 +391,31 @@ describe('DemoOpRunner', () => {
 
       // Assert
       expect(host.events).toEqual([]);
+    });
+
+    it('should open a details element once when its content guards the summary click', async () => {
+      const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      const content = document.createElement('p');
+      summary.dataset['testid'] = 'schedule-toggle';
+      summary.textContent = 'Ver cronograma';
+      content.dataset['testid'] = 'schedule';
+      content.textContent = 'Cuotas';
+      details.append(summary, content);
+      document.body.appendChild(details);
+
+      try {
+        const ops = [
+          { op: 'click', testid: 'schedule-toggle', skipIfPresent: 'schedule' },
+          { op: 'waitFor', testid: 'schedule' },
+        ] as const;
+        await runner.run(ops, notCancelled);
+        expect(details.open).toBeTrue();
+        await runner.run(ops, notCancelled);
+        expect(details.open).toBeTrue();
+      } finally {
+        details.remove();
+      }
     });
 
     it('should scroll the element into view', async () => {

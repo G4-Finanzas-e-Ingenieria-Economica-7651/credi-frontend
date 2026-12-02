@@ -23,6 +23,7 @@ import {
 /** A run is forgotten when no matching tab became visible within this time. */
 export const DEMO_PENDING_TTL_MS = 5 * 60 * 1000;
 export const DEMO_RUN_CLAIMS_KEY = 'credi-demo-run-claims';
+export const DEMO_ACTIVE_TAB_KEY = 'credi-demo-active-tab';
 
 const ROLE_TO_STATE: Record<UserRole, DemoTabState> = {
   ADMIN_NEGOCIO: 'tienda',
@@ -63,12 +64,26 @@ export class DemoDriverService implements OnDestroy {
   private pending: PendingRun | null = null;
   private claiming: PendingRun | null = null;
   private active: ActiveRun | null = null;
+  private activeAt = 0;
   private navigationSub: Subscription | null = null;
   private readonly onTabActivity = () =>
     this.zone.run(() => {
+      this.updateActiveTab(this.isVisible());
       this.announce();
       this.attemptPending();
     });
+  private readonly onTabInput = (event: Event) => {
+    if (
+      event.isTrusted && this.isVisible() && !this.isConsole() && this.isEnabled() &&
+      localStorage.getItem(DEMO_ACTIVE_TAB_KEY) !== this.tabId
+    ) {
+      this.onTabActivity();
+    }
+  };
+  private readonly onPageHide = () => {
+    this.updateActiveTab(false);
+    this.announce(false);
+  };
 
   /** Starts listening (call once at app bootstrap). No-op when BroadcastChannel is unavailable. */
   start(): void {
@@ -82,7 +97,13 @@ export class DemoDriverService implements OnDestroy {
     }
     this.channel.onmessage = (event: MessageEvent) => this.zone.run(() => this.onMessage(event.data));
     this.doc.addEventListener('visibilitychange', this.onTabActivity);
+    this.zone.runOutsideAngular(() => {
+      this.doc.addEventListener('pointerdown', this.onTabInput, true);
+      this.doc.addEventListener('keydown', this.onTabInput, true);
+    });
     this.doc.defaultView?.addEventListener('focus', this.onTabActivity);
+    this.doc.defaultView?.addEventListener('pageshow', this.onTabActivity);
+    this.doc.defaultView?.addEventListener('pagehide', this.onPageHide);
     // A sign-in or sign-out ends in a navigation: retry the pending run since the tab state may now match.
     this.navigationSub = this.router.events
       .pipe(filter((event) => event instanceof NavigationEnd))
@@ -96,7 +117,11 @@ export class DemoDriverService implements OnDestroy {
   /** Stops listening and cancels any pending or running run. */
   ngOnDestroy(): void {
     this.doc.removeEventListener('visibilitychange', this.onTabActivity);
+    this.doc.removeEventListener('pointerdown', this.onTabInput, true);
+    this.doc.removeEventListener('keydown', this.onTabInput, true);
     this.doc.defaultView?.removeEventListener('focus', this.onTabActivity);
+    this.doc.defaultView?.removeEventListener('pageshow', this.onTabActivity);
+    this.doc.defaultView?.removeEventListener('pagehide', this.onPageHide);
     this.navigationSub?.unsubscribe();
     this.navigationSub = null;
     this.pending = null;
@@ -132,6 +157,28 @@ export class DemoDriverService implements OnDestroy {
 
   private isVisible(): boolean {
     return this.doc.visibilityState === 'visible';
+  }
+
+  private updateActiveTab(visible: boolean): void {
+    if (this.isConsole() || !this.isEnabled()) {
+      return;
+    }
+    if (visible) {
+      localStorage.setItem(DEMO_ACTIVE_TAB_KEY, this.tabId);
+      this.activeAt = Date.now();
+    } else if (localStorage.getItem(DEMO_ACTIVE_TAB_KEY) === this.tabId) {
+      localStorage.removeItem(DEMO_ACTIVE_TAB_KEY);
+    }
+  }
+
+  private canDrive(needs: DemoTabState): boolean {
+    if (needs !== 'guest') {
+      return true;
+    }
+    // The console window can take focus while the selected app tab stays visible. Remember
+    // the last active app tab so a second visible guest cannot win the shared run lock.
+    const selected = localStorage.getItem(DEMO_ACTIVE_TAB_KEY);
+    return selected === null || selected === this.tabId;
   }
 
   private onMessage(data: unknown): void {
@@ -202,6 +249,9 @@ export class DemoDriverService implements OnDestroy {
     }
     const { message } = pending;
     const needs: DemoTabState = opsRequireGuest(message.ops) ? 'guest' : message.window;
+    if (!this.canDrive(needs)) {
+      return;
+    }
     const actual = this.currentState();
     if (needs !== actual) {
       this.post({
@@ -222,7 +272,7 @@ export class DemoDriverService implements OnDestroy {
     const claim = () => {
       if (
         this.pending !== pending || !this.isVisible() || this.currentState() !== needs ||
-        !this.isEnabled() || this.isConsole()
+        !this.isEnabled() || this.isConsole() || !this.canDrive(needs)
       ) {
         return;
       }
@@ -296,14 +346,15 @@ export class DemoDriverService implements OnDestroy {
     }
   }
 
-  private announce(): void {
+  private announce(visible = this.isVisible()): void {
     if (!this.isEnabled() || this.isConsole()) {
       return;
     }
     const presence: DemoPresenceMessage = {
       type: 'demo-presence',
       tabId: this.tabId,
-      visible: this.isVisible(),
+      visible,
+      activeAt: this.activeAt,
       state: this.currentState(),
       path: this.router.url,
     };

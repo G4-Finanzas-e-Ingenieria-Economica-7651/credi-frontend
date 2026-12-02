@@ -272,6 +272,7 @@ const MAX_GLOSSARY_RESULTS = 12;
             </aside>
 
             @if (step(); as s) {
+              @let activeWindow = actionWindow() ?? s.window;
               <!-- Center: step, actions and autofill status -->
               <article
                 class="min-h-0 lg:overflow-y-auto credi-card p-4"
@@ -285,9 +286,9 @@ const MAX_GLOSSARY_RESULTS = 12;
                   <span class="text-slate" data-testid="demo-step-section">{{ s.section }}</span>
                   <span
                     class="rounded-full px-2.5 py-0.5 font-bold"
-                    [class]="windowClass(s.window)"
+                    [class]="windowClass(activeWindow)"
                     data-testid="demo-step-window"
-                    >{{ windowLabel(s.window) }}</span
+                    >{{ windowLabel(activeWindow) }}</span
                   >
                   @if (s.optional) {
                     <span
@@ -897,6 +898,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   protected readonly lastIndex = computed(() => Math.max(0, this.steps.length - 1));
   protected readonly step = computed<DemoStep | null>(() => this.steps[this.index()] ?? null);
   protected readonly action = computed(() => this.step()?.actions[this.actionIndex()] ?? null);
+  protected readonly actionWindow = computed(() => this.action()?.window ?? this.step()?.window);
   protected readonly actionSay = computed(() => this.action()?.say ?? null);
   protected readonly shownFigures = computed<readonly string[]>(() => this.action()?.show ?? this.step()?.show ?? []);
   protected readonly automationKey = computed(() => {
@@ -906,7 +908,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   });
   protected readonly hasAutomation = computed(() => {
     const key = this.automationKey();
-    return key !== null && this.step()?.window !== 'preparacion' && this.automation[key] !== undefined;
+    return key !== null && this.actionWindow() !== 'preparacion' && this.automation[key] !== undefined;
   });
   protected readonly canNext = computed(() => {
     const step = this.step();
@@ -1041,13 +1043,13 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
 
   /** Tab state the current action needs: a session role, or signed out for login screens. */
   protected readonly requiredState = computed<DemoTabState | null>(() => {
-    const step = this.step();
-    if (!step || step.window === 'preparacion') {
+    const window = this.actionWindow();
+    if (!window || window === 'preparacion') {
       return null;
     }
     const key = this.automationKey();
     const ops = key ? this.automation[key] : undefined;
-    return ops && opsRequireGuest(ops) ? 'guest' : step.window;
+    return this.action()?.requiresGuest || (ops && opsRequireGuest(ops)) ? 'guest' : window;
   });
 
   /** Text of the chip that says which app tab is visible and whether it is the right one. */
@@ -1246,13 +1248,13 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   }
 
   private runAutomation(): void {
-    const step = this.step();
+    const window = this.actionWindow();
     const key = this.automationKey();
-    if (!step || !key || !this.hasAutomation() || step.window === 'preparacion') {
+    if (!window || !key || !this.hasAutomation() || window === 'preparacion') {
       this.remote.cancel();
       return;
     }
-    this.remote.run(key, step.window, this.automation[key]);
+    this.remote.run(key, window, this.automation[key]);
   }
 
   private setPointer(stepIndex: number, actionIndex: number): void {
@@ -1354,7 +1356,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   }
 
   private wrongTabText(needs: DemoTabState | undefined): string {
-    const window = this.step()?.window;
+    const window = this.actionWindow();
     const name = window && window !== 'preparacion' ? WINDOW_LABELS[window] : '';
     if (needs === 'guest') {
       return `cambia a una pestaña sin sesión${name ? ` (${name})` : ''}`;

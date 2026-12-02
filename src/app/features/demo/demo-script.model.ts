@@ -36,13 +36,17 @@ export interface DemoField {
 export interface DemoAction {
   /** Unique kebab-case id within the step; the automation key is `<stepId>.<actionId>`. */
   readonly id: string;
+  /** Tab for this action when it differs from the step's default. */
+  readonly window?: DemoWindow;
+  /** The action takes place on a signed-out screen even when it has no autofill. */
+  readonly requiresGuest?: boolean;
   /** What happens on screen or what the presenter does (HACER). */
   readonly do: string;
   /** Data the autofill loads for this action. */
   readonly fields?: readonly DemoField[];
   /** Exact label of the button the presenter presses after the autofill. */
   readonly press?: string;
-  /** What to say during this action (DECIR), one to three sentences. */
+  /** What to say during this action (DECIR), two to four sentences. */
   readonly say?: string;
   /** Figures to point at during this action (MOSTRAR). An empty list hides the step summary here. */
   readonly show?: readonly string[];
@@ -74,7 +78,7 @@ export interface DemoStep {
   readonly route?: string;
   /** Account to sign in with, when the step starts with a login. */
   readonly login?: DemoLogin;
-  /** What to say when the step starts (DECIR), two to four sentences. */
+  /** What to say when the step starts (DECIR), two to three sentences. */
   readonly say: string;
   /** Beats of the step, in order. */
   readonly actions: readonly DemoAction[];
