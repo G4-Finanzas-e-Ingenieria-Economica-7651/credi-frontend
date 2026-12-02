@@ -16,6 +16,7 @@ import {
   DEMO_STEPS,
   DemoConsolePageComponent,
 } from './demo-console-page.component';
+import { DEMO_SCRIPT } from './demo-script';
 import { DemoStep, DemoTerm } from './demo-script.model';
 import { DEMO_CHANNEL_FACTORY, DemoSyncService } from './demo-sync.service';
 
@@ -1009,6 +1010,28 @@ describe('DemoConsolePageComponent', () => {
       // Assert
       expect(text('demo-action-say')).toBe('“Entro como la bodega.”');
       expect(text('demo-show')).toBe('Fecha 10/11/2026');
+    });
+
+    it('should show the installment figures and receipt only on their corresponding actions', () => {
+      // Arrange
+      const purchase = DEMO_SCRIPT.find((step) => step.id === 'pos-compra-en-cuotas')!;
+      setup({ steps: [STEPS[0], purchase], storedStep: 1, storedAction: 0 });
+
+      // Assert
+      expect(q('demo-show')?.parentElement?.hidden).toBeTrue();
+
+      // Act
+      click('demo-action-1');
+
+      // Assert
+      expect(text('demo-show')).toContain('3 × S/ 63.49');
+      expect(text('demo-show')).not.toContain('REC-9106');
+
+      // Act
+      click('demo-action-4');
+
+      // Assert
+      expect(text('demo-show')).toBe('Compra registrada · REC-9106');
     });
 
     it('should render Si preguntan as collapsible question and answer items', () => {

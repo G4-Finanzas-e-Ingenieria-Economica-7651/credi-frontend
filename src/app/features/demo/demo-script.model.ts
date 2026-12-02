@@ -44,7 +44,7 @@ export interface DemoAction {
   readonly press?: string;
   /** What to say during this action (DECIR), one to three sentences. */
   readonly say?: string;
-  /** Figures to point at during this action (MOSTRAR). */
+  /** Figures to point at during this action (MOSTRAR). An empty list hides the step summary here. */
   readonly show?: readonly string[];
 }
 

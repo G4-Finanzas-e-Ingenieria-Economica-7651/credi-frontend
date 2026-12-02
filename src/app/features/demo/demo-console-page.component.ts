@@ -501,7 +501,7 @@ const MAX_GLOSSARY_RESULTS = 12;
                   }
                 </div>
 
-                <div class="credi-card p-4">
+                <div class="credi-card p-4" [hidden]="shownFigures().length === 0">
                   <h3 class="text-xs font-extrabold tracking-wider text-emerald">MOSTRAR</h3>
                   <ul class="mt-1 space-y-1.5" data-testid="demo-show">
                     @for (item of shownFigures(); track $index) {
@@ -898,10 +898,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   protected readonly step = computed<DemoStep | null>(() => this.steps[this.index()] ?? null);
   protected readonly action = computed(() => this.step()?.actions[this.actionIndex()] ?? null);
   protected readonly actionSay = computed(() => this.action()?.say ?? null);
-  protected readonly shownFigures = computed<readonly string[]>(() => {
-    const show = this.action()?.show;
-    return show && show.length > 0 ? show : (this.step()?.show ?? []);
-  });
+  protected readonly shownFigures = computed<readonly string[]>(() => this.action()?.show ?? this.step()?.show ?? []);
   protected readonly automationKey = computed(() => {
     const step = this.step();
     const action = this.action();

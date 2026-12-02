@@ -154,7 +154,7 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
         do: 'Se abre "Nuevo cliente" y se escribe un DNI incompleto.',
         fields: [{ label: 'DNI / CE', value: '1234' }],
         say: 'Primero, el documento: un DNI debe tener exactamente 8 dígitos.',
-        show: ['"El DNI debe tener exactamente 8 dígitos"'],
+        show: ['"el DNI debe tener exactamente 8 dígitos numéricos"'],
       },
       {
         id: 'tope-compensatorio',
@@ -291,19 +291,21 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
           { label: 'Buscar producto', value: 'ELE-003' },
         ],
         say: 'Carlos tiene 800 soles disponibles y el frigobar cuesta 540 a crédito: alcanza.',
+        show: ['Carlos: disponible S/ 800.00'],
       },
       {
         id: 'cantidad',
         do: 'La cantidad pasa a 2.',
         fields: [{ label: 'Cantidad (fila del carrito)', value: '2' }],
         say: 'Si pide dos, ya son 1,080 soles: el sistema avisa al instante y bloquea el botón.',
-        show: ['"Linea insuficiente" · botón deshabilitado'],
+        show: ['Carlos: disponible S/ 800.00 → 2 × 540 lo supera', '"Linea insuficiente" · botón deshabilitado'],
       },
       {
         id: 'cancelar',
         do: 'La cantidad vuelve a 1.',
         fields: [{ label: 'Cantidad (fila del carrito)', value: '1' }],
         press: 'Cancelar',
+        show: [],
       },
       {
         id: 'jorge',
@@ -339,6 +341,7 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
       {
         id: 'carrito',
         do: 'Se elige a Elena Vargas y se agrega CAN-001.',
+        show: [],
         fields: [
           { label: 'Cliente', value: 'Elena Vargas' },
           { label: 'Buscar producto', value: 'CAN-001' },
@@ -354,6 +357,7 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
         ],
         say: 'Hoy es 3 de diciembre. Su ciclo corta el 17 y paga el 28, así que la primera fecha de pago es '
           + 'el 28 de diciembre: 25 días de gracia en los que el capital se capitaliza.',
+        show: ['P\' = S/ 183.02', '3 × S/ 63.49', 'TCEA 26.7691901 %'],
       },
       {
         id: 'auditoria',
@@ -374,8 +378,8 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
       },
       {
         id: 'registrar',
-        do: 'Confirma y registra la compra.',
-        press: 'Confirmar compra en 3 cuotas → Registrar compra a credito',
+        do: 'Registra la compra.',
+        press: 'Registrar compra a credito',
         say: 'Queda registrada con su ticket.',
         show: ['Compra registrada · REC-9106'],
       },
@@ -499,17 +503,17 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
         id: 'ciclo-luis',
         do: 'Se abre "Listas al corte" en el ciclo del 02/12/2026.',
         say: 'Luis corta los días 2 a las 23:59. Su ciclo cerró anoche y su lista todavía no existe.',
+        show: [],
       },
       {
         id: 'generar',
         do: 'Genera la lista ahora.',
         press: 'Generar listas del corte',
         say: 'El sistema toma sus dos compras del ciclo y calcula el interés compensatorio hasta su fecha '
-          + 'de pago, el 12 de diciembre.',
+          + `de pago, el 12 de diciembre. Luis debe S/ ${LUIS.capital} de capital y S/ ${LUIS.interes} de interés.`,
         show: [
-          `Luis (CLI-005): capital S/ ${LUIS.capital} + interés S/ ${LUIS.interes} = S/ ${LUIS.total}`,
           'REC-9052: 72.90 + 0.76 (22 días) · REC-9098: 54.20 + 0.28 (11 días)',
-          'Pagar hasta el 12/12/2026 · hoy no es exigible (por vencer)',
+          `Luis (CLI-005): total S/ ${LUIS.total} · Pagar hasta el 12/12/2026`,
         ],
       },
       {
@@ -606,6 +610,7 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
       {
         id: 'pestana',
         do: 'Cambia a la pestaña "María".',
+        show: [],
       },
       {
         id: 'credenciales',
@@ -616,6 +621,7 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
           { label: 'Contraseña', value: MARIA.password },
         ],
         press: 'Iniciar sesión',
+        show: ['Hoy S/ 143.19', 'Por vencer S/ 128.61', 'Disponible 74.83'],
       },
       {
         id: 'resumen',
@@ -735,6 +741,7 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
         do: 'Se elige "Yape / Plin" como medio de pago.',
         fields: [{ label: 'Medio de pago', value: 'Yape / Plin' }],
         say: 'Con Yape el sistema exige el número de operación; sin él no deja registrar.',
+        show: ['Disponible tras el cobro S/ 218.02 (proyectado)'],
       },
       {
         id: 'operacion',
@@ -841,6 +848,7 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
           { label: 'Modalidad de pago', value: 'Pago unico' },
         ],
         press: 'Registrar compra a credito',
+        show: ['Compra registrada · S/ 180.00'],
       },
       {
         id: 'cobrar-carlos',
@@ -864,7 +872,7 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
         show: ['REC-9105: 9 días → S/ 241.44 · ahorro S/ 4.06 frente al 28/12'],
       },
     ],
-    show: ['Carlos 180.00', 'Elena 241.44 · ahorro 4.06'],
+    show: [],
     ifAsked: [
       {
         q: '¿Cómo se calcula el pago anticipado?',
@@ -887,10 +895,12 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
       {
         id: 'abrir',
         do: '"Salir" (abajo en el menú) → en el login pulsa "Afiliar mi tienda".',
+        show: [],
       },
       {
         id: 'datos',
         do: 'Se cargan los datos de la bodega.',
+        show: [],
         fields: [
           { label: 'RUC', value: '20609123456' },
           { label: 'Rubro o giro', value: 'Bodega' },
@@ -928,6 +938,7 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
       {
         id: 'login',
         do: '"Volver a iniciar sesión" (o "Salir"): se cargan las credenciales del administrador.',
+        show: [],
         fields: [
           { label: 'Perfil', value: 'Admin.' },
           { label: 'Usuario o correo', value: ADMIN.user },
@@ -939,6 +950,7 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
         id: 'tiendas',
         do: '"Tiendas": baja hasta "Solicitudes de afiliación" y pulsa "Aprobar" si hiciste el paso anterior.',
         say: 'Aquí se aprueban las bodegas nuevas.',
+        show: [],
       },
       {
         id: 'topes',
@@ -969,11 +981,13 @@ export const DEMO_SCRIPT: readonly DemoStep[] = [
       { id: 'preguntas', do: 'Cierra con la frase y abre preguntas.' },
       { id: 'codigo', do: 'Si piden código: GitHub → credi-backend.' },
     ],
-    show: [
-      'FinancialEngine · CutoffOverdueCalculator · PaymentAllocationService',
-      'github.com/G4-Finanzas-e-Ingenieria-Economica-7651',
-    ],
+    show: [],
     ifAsked: [
+      {
+        q: '¿Dónde está el código del cálculo?',
+        a: 'En el repositorio credi-backend de github.com/G4-Finanzas-e-Ingenieria-Economica-7651. '
+          + 'Las clases son FinancialEngine, CutoffOverdueCalculator y PaymentAllocationService.',
+      },
       {
         q: '¿Cómo garantizan la precisión?',
         a: 'BigDecimal, año comercial 360/30 y redondeo HALF_UP en todo el motor; la TCEA es la TIR de los flujos fechados.',

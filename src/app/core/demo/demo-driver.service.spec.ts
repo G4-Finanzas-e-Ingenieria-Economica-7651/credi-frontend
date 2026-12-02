@@ -2,14 +2,14 @@
  * Unit test suite for DemoDriverService: lazy activation by demo key, console exclusion, presence,
  * tab/role selection, pending runs resumed on visibilitychange, results and cancellation.
  */
-import { signal, WritableSignal } from '@angular/core';
+import { Injector, signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { DEMO_KEY_STORAGE_KEY } from '../../features/demo/demo-api.service';
 import { DEMO_CHANNEL_FACTORY, DEMO_PATHNAME } from '../../features/demo/demo-sync.service';
 import { AuthService } from '../auth/auth.service';
 import { UserRole } from '../models/domain.models';
-import { DEMO_PENDING_TTL_MS, DemoDriverService } from './demo-driver.service';
+import { DEMO_PENDING_TTL_MS, DEMO_RUN_CLAIMS_KEY, DemoDriverService } from './demo-driver.service';
 import { DEMO_TIMING } from './demo-op-runner';
 import { DemoOp, DemoRunMessage, DemoTabRole } from './demo-protocol';
 
@@ -89,6 +89,7 @@ describe('DemoDriverService', () => {
 
   afterEach(() => {
     localStorage.removeItem(DEMO_KEY_STORAGE_KEY);
+    localStorage.removeItem(DEMO_RUN_CLAIMS_KEY);
   });
 
   describe('Activation', () => {
@@ -319,6 +320,39 @@ describe('DemoDriverService', () => {
       expect(results()).toEqual([{ type: 'demo-run-result', runId: 'r1', status: 'ok' }]);
     });
 
+    it('should let only one visible signed-out tab claim and execute the same login run', async () => {
+      // Arrange
+      setup({ role: null });
+      const secondChannel = new FakeChannel();
+      const second = Injector.create({
+        parent: TestBed.inject(Injector),
+        providers: [
+          DemoDriverService,
+          { provide: DEMO_CHANNEL_FACTORY, useValue: () => secondChannel as unknown as BroadcastChannel },
+        ],
+      });
+      second.get(DemoDriverService).start();
+      const navigate = spyOn(router, 'navigateByUrl').and.callThrough();
+      const login = runMessage('r1', 'tienda', [{ op: 'navigate', url: '/login' }]);
+
+      try {
+        // Act: both tabs receive the run before any channel claim is delivered to the other.
+        channel.emit(login);
+        secondChannel.emit(login);
+        await settle();
+
+        // Assert
+        const claims = [...channel.sent('demo-run-claim'), ...secondChannel.sent('demo-run-claim')];
+        expect(claims).toEqual([{ type: 'demo-run-claim', runId: 'r1' }]);
+        expect(navigate).toHaveBeenCalledOnceWith('/login');
+        expect([...results(), ...secondChannel.sent('demo-run-result')]).toEqual([
+          { type: 'demo-run-result', runId: 'r1', status: 'ok' },
+        ]);
+      } finally {
+        second.destroy();
+      }
+    });
+
     it('should refuse a login action on a signed-in tab', async () => {
       // Arrange
       setup({ role: 'ADMIN_NEGOCIO' });
@@ -365,6 +399,22 @@ describe('DemoDriverService', () => {
 
       // Assert
       expect(router.url).not.toBe('/x');
+      expect(results()).toEqual([]);
+    });
+
+    it('should drop a pending login run as soon as another tab claims it', async () => {
+      // Arrange
+      setup({ role: null });
+      visibility = 'hidden';
+      channel.emit(runMessage('r1', 'tienda', [{ op: 'navigate', url: '/login' }]));
+
+      // Act
+      channel.emit({ type: 'demo-run-claim', runId: 'r1' });
+      setVisibility('visible');
+      await settle();
+
+      // Assert
+      expect(router.url).not.toBe('/login');
       expect(results()).toEqual([]);
     });
 

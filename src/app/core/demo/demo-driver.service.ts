@@ -12,15 +12,17 @@ import { UserRole } from '../models/domain.models';
 import { DEMO_TIMING, DemoOpError, DemoOpRunner, DemoRunCancelledError } from './demo-op-runner';
 import {
   asTypedMessage,
+  DemoAppMessage,
   DemoPresenceMessage,
+  DemoRunClaimMessage,
   DemoRunMessage,
-  DemoRunResultMessage,
   DemoTabState,
   opsRequireGuest,
 } from './demo-protocol';
 
 /** A run is forgotten when no matching tab became visible within this time. */
 export const DEMO_PENDING_TTL_MS = 5 * 60 * 1000;
+export const DEMO_RUN_CLAIMS_KEY = 'credi-demo-run-claims';
 
 const ROLE_TO_STATE: Record<UserRole, DemoTabState> = {
   ADMIN_NEGOCIO: 'tienda',
@@ -59,9 +61,10 @@ export class DemoDriverService implements OnDestroy {
   private channel: BroadcastChannel | null = null;
   private started = false;
   private pending: PendingRun | null = null;
+  private claiming: PendingRun | null = null;
   private active: ActiveRun | null = null;
   private navigationSub: Subscription | null = null;
-  private readonly onVisibility = () =>
+  private readonly onTabActivity = () =>
     this.zone.run(() => {
       this.announce();
       this.attemptPending();
@@ -78,7 +81,8 @@ export class DemoDriverService implements OnDestroy {
       return;
     }
     this.channel.onmessage = (event: MessageEvent) => this.zone.run(() => this.onMessage(event.data));
-    this.doc.addEventListener('visibilitychange', this.onVisibility);
+    this.doc.addEventListener('visibilitychange', this.onTabActivity);
+    this.doc.defaultView?.addEventListener('focus', this.onTabActivity);
     // A sign-in or sign-out ends in a navigation: retry the pending run since the tab state may now match.
     this.navigationSub = this.router.events
       .pipe(filter((event) => event instanceof NavigationEnd))
@@ -91,7 +95,8 @@ export class DemoDriverService implements OnDestroy {
 
   /** Stops listening and cancels any pending or running run. */
   ngOnDestroy(): void {
-    this.doc.removeEventListener('visibilitychange', this.onVisibility);
+    this.doc.removeEventListener('visibilitychange', this.onTabActivity);
+    this.doc.defaultView?.removeEventListener('focus', this.onTabActivity);
     this.navigationSub?.unsubscribe();
     this.navigationSub = null;
     this.pending = null;
@@ -144,6 +149,11 @@ export class DemoDriverService implements OnDestroy {
       case 'demo-cancel':
         this.onCancel((message as { runId?: string }).runId);
         break;
+      case 'demo-run-claim':
+        if (this.pending?.message.runId === (message as DemoRunClaimMessage).runId) {
+          this.pending = null;
+        }
+        break;
       case 'demo-run-result':
         // Another tab executed the run: do not execute it later when this tab becomes visible.
         // A 'wrong-tab' answer only means the visible tab did not match, so the run stays pending.
@@ -159,6 +169,9 @@ export class DemoDriverService implements OnDestroy {
 
   private onRun(message: DemoRunMessage): void {
     if (typeof message.runId !== 'string' || !Array.isArray(message.ops)) {
+      return;
+    }
+    if (this.active?.runId === message.runId || this.pending?.message.runId === message.runId) {
       return;
     }
     if (this.active) {
@@ -180,7 +193,7 @@ export class DemoDriverService implements OnDestroy {
   /** Executes the pending run when this tab is visible and its session matches. */
   private attemptPending(): void {
     const pending = this.pending;
-    if (!pending || !this.isEnabled() || this.isConsole() || !this.isVisible()) {
+    if (!pending || this.claiming === pending || !this.isEnabled() || this.isConsole() || !this.isVisible()) {
       return;
     }
     if (Date.now() - pending.receivedAt > DEMO_PENDING_TTL_MS) {
@@ -200,8 +213,62 @@ export class DemoDriverService implements OnDestroy {
       });
       return;
     }
-    this.pending = null;
-    void this.execute(message);
+    void this.claimPending(pending, needs);
+  }
+
+  private async claimPending(pending: PendingRun, needs: DemoTabState): Promise<void> {
+    const locks = this.doc.defaultView?.navigator.locks;
+    const { message } = pending;
+    const claim = () => {
+      if (
+        this.pending !== pending || !this.isVisible() || this.currentState() !== needs ||
+        !this.isEnabled() || this.isConsole()
+      ) {
+        return;
+      }
+      this.pending = null;
+      const now = Date.now();
+      if (now - pending.receivedAt > DEMO_PENDING_TTL_MS) {
+        return;
+      }
+      // Keep recent claims in shared storage so tabs receiving the run late still see the winner.
+      const claims = new Map<string, number>(JSON.parse(localStorage.getItem(DEMO_RUN_CLAIMS_KEY) ?? '[]'));
+      if (claims.has(message.runId)) {
+        return;
+      }
+      for (const [runId, claimedAt] of claims) {
+        if (now - claimedAt > DEMO_PENDING_TTL_MS) {
+          claims.delete(runId);
+        }
+      }
+      claims.set(message.runId, now);
+      localStorage.setItem(DEMO_RUN_CLAIMS_KEY, JSON.stringify([...claims]));
+      this.post({ type: 'demo-run-claim', runId: message.runId });
+      void this.execute(message);
+    };
+    this.claiming = pending;
+    try {
+      if (locks) {
+        await locks.request(DEMO_RUN_CLAIMS_KEY, () => this.zone.run(claim));
+      } else if (this.doc.hasFocus()) {
+        // Web Locks require a secure context. On HTTP only the focused tab can claim the run.
+        claim();
+      }
+    } catch {
+      if (this.pending === pending) {
+        this.pending = null;
+      }
+      this.post({
+        type: 'demo-run-result',
+        runId: message.runId,
+        status: 'error',
+        detail: 'No se pudo reservar la ejecución en esta pestaña.',
+      });
+    } finally {
+      if (this.claiming === pending) {
+        this.claiming = null;
+      }
+    }
   }
 
   private async execute(message: DemoRunMessage): Promise<void> {
@@ -243,7 +310,7 @@ export class DemoDriverService implements OnDestroy {
     this.post(presence);
   }
 
-  private post(message: DemoRunResultMessage | DemoPresenceMessage): void {
+  private post(message: DemoAppMessage): void {
     this.channel?.postMessage(message);
   }
 }

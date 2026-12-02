@@ -40,8 +40,7 @@ describe('DEMO_SCRIPT integrity', () => {
         expect(WINDOWS).toContain(step.window);
       });
 
-      it('should have a non-empty show list', () => {
-        expect(step.show.length).toBeGreaterThan(0);
+      it('should have non-blank show items when present', () => {
         step.show.forEach((s) => expect(isFilled(s)).withContext('show item').toBeTrue());
       });
 

@@ -34,6 +34,15 @@ const FAST: DemoTiming = { typingMinMs: 0, typingMaxMs: 0, pollMs: 5, timeoutMs:
       <option value="B">Beta número</option>
       <option value="C">Cuotas (desde mañana)</option>
     </select>
+    <input type="search" data-testid="client-search" (input)="clientQuery.set(pickValue($event))" />
+    <select data-testid="client-pick" (change)="selectedClient.set(pickValue($event))">
+      <option value="">Elige un cliente</option>
+      @if (clientQuery() === '72819043') {
+        <option value="cli-001">72819043 · Maria Isabel Mendoza Flores</option>
+      }
+      <option value="cli-003">Jorge Luis Benitez Prado · 10928374 (BLOQUEADO)</option>
+      <option value="cli-006">Jorge Manuel Benítez Perez · 12345678</option>
+    </select>
     <input type="checkbox" data-testid="chk" (change)="log('chk')" />
     <button type="button" data-testid="btn" (click)="log('click')">Abrir</button>
     @if (late()) {
@@ -45,6 +54,8 @@ class HostComponent {
   readonly echo = signal('');
   readonly late = signal(false);
   readonly locked = signal(false);
+  readonly clientQuery = signal('');
+  readonly selectedClient = signal('');
   readonly events: string[] = [];
 
   log(event: string): void {
@@ -58,7 +69,7 @@ class HostComponent {
   }
 
   pickValue(event: Event): string {
-    return (event.target as HTMLSelectElement).value;
+    return (event.target as HTMLInputElement | HTMLSelectElement).value;
   }
 }
 
@@ -219,7 +230,7 @@ describe('DemoOpRunner', () => {
       expect(host.events).toEqual(['pick:B']);
     });
 
-    it('should select by accent-insensitive option text prefix', async () => {
+    it('should select by a word in the option label', async () => {
       // Act
       await runner.run([{ op: 'select', testid: 'pick', value: 'cuotas' }], notCancelled);
 
@@ -233,6 +244,40 @@ describe('DemoOpRunner', () => {
 
       // Assert
       expect(q<HTMLSelectElement>('pick').value).toBe('B');
+    });
+
+    it('should choose a client from the filtered select and update the component state', async () => {
+      // Arrange: the app renders the filtered options on the next change detection pass.
+      q<HTMLInputElement>('client-search').addEventListener('change', () => {
+        setTimeout(() => fixture.detectChanges(), 15);
+      });
+
+      // Act
+      await runner.run(
+        [
+          { op: 'fill', testid: 'client-search', value: '72819043' },
+          { op: 'select', testid: 'client-pick', value: 'MARÍA Mendoza' },
+        ],
+        notCancelled,
+      );
+
+      // Assert
+      expect(host.selectedClient()).toBe('cli-001');
+    });
+
+    it('should report ambiguous clients with their labels and leave the selection unchanged', async () => {
+      // Act
+      const failure = await runner
+        .run([{ op: 'select', testid: 'client-pick', value: 'Jorge Benítez', field: 'Cliente' }], notCancelled)
+        .catch((err: unknown) => err);
+
+      // Assert
+      expect(failure).toBeInstanceOf(DemoOpError);
+      expect((failure as DemoOpError).field).toBe('Cliente');
+      expect((failure as DemoOpError).message).toContain('Varias opciones coinciden con «Jorge Benítez»');
+      expect((failure as DemoOpError).message).toContain('10928374');
+      expect((failure as DemoOpError).message).toContain('12345678');
+      expect(host.selectedClient()).toBe('');
     });
 
     it('should not fire change when the option is already selected', async () => {
@@ -422,6 +467,37 @@ describe('matchSelectOption and normalizeDemoText', () => {
 
     // Assert
     expect(matchSelectOption(el, '2026-12-02')?.text).toBe('02/12/2026');
+  });
+
+  it('should prefer an exact normalized label over partial name matches', () => {
+    // Arrange
+    const el = select(['cli-001', 'María Isabel Mendoza Flores · 72819043'], ['cli-006', 'Maria Mendoza']);
+
+    // Assert
+    expect(matchSelectOption(el, 'MARÍA Mendoza')?.value).toBe('cli-006');
+  });
+
+  it('should match every requested word regardless of order, accents and case', () => {
+    // Arrange
+    const el = select(
+      ['cli-002', 'Carlos Alberto Ramos Silva · 41526374'],
+      ['cli-003', 'Jorge Luis Benitez Prado · 10928374 (BLOQUEADO)'],
+      ['cli-004', '46829105 · Elena Sofia Vargas Paredes'],
+    );
+
+    // Assert
+    expect(matchSelectOption(el, 'Carlos Ramos')?.value).toBe('cli-002');
+    expect(matchSelectOption(el, 'BENÍTEZ Jorge')?.value).toBe('cli-003');
+    expect(matchSelectOption(el, 'elena vargas')?.value).toBe('cli-004');
+    expect(matchSelectOption(el, 'Elena Ramos')).toBeNull();
+  });
+
+  it('should match the whole installment count', () => {
+    // Arrange
+    const el = select(['13', '13 cuotas (desde enero)'], ['3', '3 cuotas (desde enero)']);
+
+    // Assert
+    expect(matchSelectOption(el, '3 cuotas')?.value).toBe('3');
   });
 
   it('should return null when nothing matches', () => {

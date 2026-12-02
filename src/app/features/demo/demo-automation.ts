@@ -124,15 +124,16 @@ function posProduct(code: string): readonly DemoOp[] {
   return [
     fill('pos-product-search-input', code, 'Buscar producto'),
     click(`pos-add-product-${code}`, 'Buscar producto', `pos-cart-item-${code}`),
+    waitFor(`pos-cart-item-${code}`),
   ];
 }
 
-/** Collections: opens the page, searches the client and picks it in the select. */
-function collectionsClient(searchText: string, optionText: string): readonly DemoOp[] {
+/** Collections filters by contiguous text, so search by DNI before selecting the result. */
+function collectionsClient(dni: string, optionText: string): readonly DemoOp[] {
   return [
     navigate('/store/collections'),
     waitFor('collections-search-input'),
-    fill('collections-search-input', searchText, 'Cliente a cobrar'),
+    fill('collections-search-input', dni, 'Cliente a cobrar'),
     select('collections-client-select', optionText, 'Cliente a cobrar'),
   ];
 }
@@ -244,6 +245,7 @@ export const DEMO_AUTOMATION: Readonly<Record<string, readonly DemoOp[]>> = {
     ...posProduct(fieldValue('pos-bloqueos', 'carlos', 'Buscar producto')),
   ],
   'pos-bloqueos.cantidad': [
+    waitFor('pos-cart-item-ELE-003'),
     fill(
       'pos-cart-qty-input-ELE-003',
       fieldValue('pos-bloqueos', 'cantidad', 'Cantidad (fila del carrito)'),
@@ -252,6 +254,7 @@ export const DEMO_AUTOMATION: Readonly<Record<string, readonly DemoOp[]>> = {
     ),
   ],
   'pos-bloqueos.cancelar': [
+    waitFor('pos-cart-item-ELE-003'),
     fill(
       'pos-cart-qty-input-ELE-003',
       fieldValue('pos-bloqueos', 'cancelar', 'Cantidad (fila del carrito)'),
@@ -357,7 +360,7 @@ export const DEMO_AUTOMATION: Readonly<Record<string, readonly DemoOp[]>> = {
 
   // Collections
   'cobranza-detalle.maria': collectionsClient(
-    fieldValue('cobranza-detalle', 'maria', 'Cliente a cobrar'),
+    '72819043',
     fieldValue('cobranza-detalle', 'maria', 'Cliente a cobrar'),
   ),
   'cobranza-detalle.imputacion': [
@@ -378,7 +381,7 @@ export const DEMO_AUTOMATION: Readonly<Record<string, readonly DemoOp[]>> = {
   ],
 
   'jorge-tasas-pactadas.total': collectionsClient(
-    fieldValue('jorge-tasas-pactadas', 'total', 'Cliente a cobrar'),
+    '10928374',
     fieldValue('jorge-tasas-pactadas', 'total', 'Cliente a cobrar'),
   ),
   'jorge-tasas-pactadas.editar': [
@@ -398,7 +401,7 @@ export const DEMO_AUTOMATION: Readonly<Record<string, readonly DemoOp[]>> = {
     ),
   ],
   'jorge-tasas-pactadas.volver': collectionsClient(
-    fieldValue('jorge-tasas-pactadas', 'volver', 'Cliente a cobrar'),
+    '10928374',
     fieldValue('jorge-tasas-pactadas', 'volver', 'Cliente a cobrar'),
   ),
 
@@ -409,11 +412,11 @@ export const DEMO_AUTOMATION: Readonly<Record<string, readonly DemoOp[]>> = {
     click('pos-modality-single', 'Modalidad de pago'),
   ],
   'pago-anticipado.cobrar-carlos': collectionsClient(
-    fieldValue('pago-anticipado', 'cobrar-carlos', 'Cliente a cobrar'),
+    '41526374',
     fieldValue('pago-anticipado', 'cobrar-carlos', 'Cliente a cobrar'),
   ),
   'pago-anticipado.elena': collectionsClient(
-    fieldValue('pago-anticipado', 'elena', 'Cliente a cobrar'),
+    '46829105',
     fieldValue('pago-anticipado', 'elena', 'Cliente a cobrar'),
   ),
 

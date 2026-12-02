@@ -52,7 +52,7 @@ export interface DemoFillOp extends DemoElementOp {
 /** Selects an option of a native select, by value or by (accent-insensitive) option text. */
 export interface DemoSelectOp extends DemoElementOp {
   readonly op: 'select';
-  /** Option value, or option text (exact, prefix or contained). */
+  /** Exact value or label, value prefix, or a set of words from the option label. */
   readonly value: string;
   /** When true, a missing option is not an error (the op is skipped). */
   readonly optional?: boolean;
@@ -110,6 +110,12 @@ export interface DemoPingMessage {
   readonly type: 'demo-ping';
 }
 
+/** App to other tabs: a tab claimed this run and is about to execute it. */
+export interface DemoRunClaimMessage {
+  readonly type: 'demo-run-claim';
+  readonly runId: string;
+}
+
 /** Outcome of a run. */
 export type DemoRunStatus = 'ok' | 'wrong-tab' | 'error';
 
@@ -141,7 +147,7 @@ export interface DemoPresenceMessage {
 export type DemoConsoleMessage = DemoRunMessage | DemoCancelMessage | DemoPingMessage;
 
 /** Messages an app tab sends. */
-export type DemoAppMessage = DemoRunResultMessage | DemoPresenceMessage;
+export type DemoAppMessage = DemoRunClaimMessage | DemoRunResultMessage | DemoPresenceMessage;
 
 /**
  * Narrows an unknown BroadcastChannel payload to an object with a string `type`.

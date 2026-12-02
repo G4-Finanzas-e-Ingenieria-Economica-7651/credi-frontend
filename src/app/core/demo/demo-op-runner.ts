@@ -63,20 +63,40 @@ export function normalizeDemoText(text: string): string {
  * Finds the option of a select that best matches a requested value or label.
  *
  * @param select Native select element.
- * @param wanted Option value or option text (exact, prefix or contained, accent-insensitive).
+ * @param wanted Option value or words from the option label.
+ * @param field Console label to report if the match is ambiguous.
  * @returns Matching option, or null.
  */
-export function matchSelectOption(select: HTMLSelectElement, wanted: string): HTMLOptionElement | null {
-  const options = Array.from(select.options);
+export function matchSelectOption(
+  select: HTMLSelectElement,
+  wanted: string,
+  field?: string,
+): HTMLOptionElement | null {
+  const options = Array.from(select.options, (option) => ({
+    option,
+    value: normalizeDemoText(option.value),
+    label: normalizeDemoText(option.label),
+  }));
   const target = normalizeDemoText(wanted);
-  return (
-    options.find((o) => o.value === wanted) ??
-    options.find((o) => normalizeDemoText(o.text) === target) ??
-    options.find((o) => normalizeDemoText(o.value).startsWith(target)) ??
-    options.find((o) => normalizeDemoText(o.text).startsWith(target)) ??
-    options.find((o) => normalizeDemoText(o.text).includes(target)) ??
-    null
-  );
+  const words = target.match(/[\p{L}\p{N}]+/gu) ?? [];
+  let matches = options.filter(({ option }) => option.value === wanted);
+  if (matches.length === 0) {
+    matches = options.filter(({ value }) => value === target);
+  }
+  if (matches.length === 0) {
+    matches = options.filter(({ label }) => label === target);
+  }
+  if (matches.length === 0 && target !== '') {
+    matches = options.filter(({ value, label }) => {
+      const labelWords: string[] = label.match(/[\p{L}\p{N}]+/gu) ?? [];
+      return value.startsWith(target) || (words.length > 0 && words.every((word) => labelWords.includes(word)));
+    });
+  }
+  if (matches.length > 1) {
+    const labels = matches.map(({ option }) => option.label).join(' / ');
+    throw new DemoOpError(`Varias opciones coinciden con «${wanted}»: ${labels}`, field);
+  }
+  return matches[0]?.option ?? null;
 }
 
 /**
@@ -191,7 +211,15 @@ export class DemoOpRunner {
     if (!(el instanceof HTMLSelectElement)) {
       throw new DemoOpError(`«${testid}» no es una lista desplegable`, field);
     }
-    const option = matchSelectOption(el, wanted);
+    const deadline = Date.now() + this.timing.timeoutMs;
+    let option = matchSelectOption(el, wanted, field);
+    while (!option && !optional && Date.now() < deadline) {
+      await this.sleep(this.timing.pollMs);
+      if (isCancelled()) {
+        throw new DemoRunCancelledError();
+      }
+      option = matchSelectOption(el, wanted, field);
+    }
     if (!option) {
       if (optional) {
         return;
