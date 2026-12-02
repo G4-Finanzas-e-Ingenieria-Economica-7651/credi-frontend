@@ -186,6 +186,61 @@ describe('jwtInterceptor', () => {
     });
   });
 
+  describe('DemoEndpointTests', () => {
+    it('should not attach Bearer header on /api/demo/ endpoints even when token exists', () => {
+      // Arrange
+      authServiceSpy.token.and.returnValue('my-jwt-token');
+
+      // Act
+      http.get(`${environment.apiUrl}/demo/status`).subscribe();
+      const req = httpMock.expectOne(`${environment.apiUrl}/demo/status`);
+
+      // Assert
+      expect(req.request.headers.has('Authorization')).toBeFalse();
+      req.flush({});
+    });
+
+    it('should not attach Bearer header nor logout on 401 for the public health probe', () => {
+      // Arrange
+      authServiceSpy.token.and.returnValue('expired-jwt');
+      let status = 0;
+
+      // Act
+      http.get(`${environment.apiUrl}/health`).subscribe({
+        error: (err) => {
+          status = err.status;
+        },
+      });
+      const req = httpMock.expectOne(`${environment.apiUrl}/health`);
+      const hasAuthorization = req.request.headers.has('Authorization');
+      req.flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+
+      // Assert
+      expect(hasAuthorization).toBeFalse();
+      expect(status).toBe(401);
+      expect(authServiceSpy.logout).not.toHaveBeenCalled();
+    });
+
+    it('should not call authService.logout on 401 from /api/demo/ endpoints', () => {
+      // Arrange
+      authServiceSpy.token.and.returnValue('expired-jwt');
+      let status = 0;
+
+      // Act
+      http.post(`${environment.apiUrl}/demo/reset`, null).subscribe({
+        error: (err) => {
+          status = err.status;
+        },
+      });
+      const req = httpMock.expectOne(`${environment.apiUrl}/demo/reset`);
+      req.flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+
+      // Assert
+      expect(status).toBe(401);
+      expect(authServiceSpy.logout).not.toHaveBeenCalled();
+    });
+  });
+
   describe('NeutralPathTests', () => {
     it('should pass through /api/public/ endpoints without Authorization header even when token exists', () => {
       // Arrange

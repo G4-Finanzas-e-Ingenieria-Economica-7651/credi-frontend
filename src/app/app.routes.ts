@@ -185,6 +185,12 @@ export const routes: Routes = [
     ],
   },
   {
+    path: 'demo',
+    title: 'Guion de demo - Credi',
+    loadComponent: () =>
+      import('./features/demo/demo-console-page.component').then((m) => m.DemoConsolePageComponent),
+  },
+  {
     path: '**',
     redirectTo: 'login',
   },

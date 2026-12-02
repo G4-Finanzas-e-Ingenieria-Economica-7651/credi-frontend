@@ -19,7 +19,9 @@ export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
   const isPublicAuth =
     req.url.includes('/api/auth/login') ||
     req.url.includes('/api/auth/recover-request') ||
-    req.url.includes('/api/public/');
+    req.url.includes('/api/public/') ||
+    req.url.includes('/api/demo/') ||
+    req.url.endsWith('/api/health');
 
   const token = authService.token();
   const authReq =

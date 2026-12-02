@@ -226,7 +226,7 @@ import {
                 </p>
               </div>
 
-              @if ((st.upcomingCutoffsTotal ?? 0) > 0) {
+              @if (upcomingDisplayTotal(st) > 0) {
                 <div
                   data-testid="account-upcoming-card"
                   class="credi-card p-4 flex items-center justify-between gap-3"
@@ -236,18 +236,24 @@ import {
                       Por vencer
                     </p>
                     <p class="text-xs text-slate tabular-nums mt-0.5">
-                      @if (st.nextUpcomingDueDate) {
-                        Vence {{ formatDate(st.nextUpcomingDueDate) }}
+                      @if (upcomingDisplayDate(st); as dueDate) {
+                        Vence {{ formatDate(dueDate) }}
                       } @else {
                         Cuotas o listas aún no exigibles
                       }
                     </p>
+                    @if (!st.upcomingCutoffsTotal && st.projectedUpcomingTotal) {
+                      <p data-testid="account-upcoming-projected" class="text-[11px] text-muted mt-0.5">
+                        Proyectado · {{ st.projectedUpcomingItemCount ?? 0 }}
+                        {{ st.projectedUpcomingItemCount === 1 ? 'obligación' : 'obligaciones' }}
+                      </p>
+                    }
                   </div>
                   <p
                     data-testid="account-upcoming-total"
                     class="text-xl font-extrabold text-ink tabular-nums shrink-0"
                   >
-                    {{ formatMoney(st.upcomingCutoffsTotal ?? 0, st.client.currency) }}
+                    {{ formatMoney(upcomingDisplayTotal(st), st.client.currency) }}
                   </p>
                 </div>
               }
@@ -661,7 +667,7 @@ import {
                 </p>
               </div>
 
-              @if ((st.upcomingCutoffsTotal ?? 0) > 0) {
+              @if (upcomingDisplayTotal(st) > 0) {
                 <div
                   data-testid="account-client-upcoming-card"
                   class="credi-card p-4 flex items-center justify-between gap-3"
@@ -669,15 +675,21 @@ import {
                   <div>
                     <p class="text-xs font-bold uppercase tracking-wider text-muted">Por vencer</p>
                     <p class="text-xs text-slate tabular-nums mt-0.5">
-                      @if (st.nextUpcomingDueDate) {
-                        Vence {{ formatDate(st.nextUpcomingDueDate) }}
+                      @if (upcomingDisplayDate(st); as dueDate) {
+                        Vence {{ formatDate(dueDate) }}
                       } @else {
                         Cuotas o listas aún no exigibles
                       }
                     </p>
+                    @if (!st.upcomingCutoffsTotal && st.projectedUpcomingTotal) {
+                      <p class="text-[11px] text-muted mt-0.5">
+                        Proyectado · {{ st.projectedUpcomingItemCount ?? 0 }}
+                        {{ st.projectedUpcomingItemCount === 1 ? 'obligación' : 'obligaciones' }}
+                      </p>
+                    }
                   </div>
                   <p class="text-lg font-extrabold text-ink tabular-nums shrink-0">
-                    {{ formatMoney(st.upcomingCutoffsTotal ?? 0, st.client.currency) }}
+                    {{ formatMoney(upcomingDisplayTotal(st), st.client.currency) }}
                   </p>
                 </div>
               }
@@ -1185,6 +1197,26 @@ export class AccountStatementPageComponent implements OnInit {
    * @param isoValue ISO date string.
    * @returns Peruvian date string.
    */
+  /**
+   * Upcoming total: billed cutoffs first, falling back to the projected (unbilled) amount.
+   *
+   * @param st account statement
+   * @returns amount shown in the "Por vencer" card
+   */
+  public upcomingDisplayTotal(st: AccountStatement): number {
+    return st.upcomingCutoffsTotal || st.projectedUpcomingTotal || 0;
+  }
+
+  /**
+   * Upcoming due date matching {@link upcomingDisplayTotal}.
+   *
+   * @param st account statement
+   * @returns ISO due date or null
+   */
+  public upcomingDisplayDate(st: AccountStatement): string | null {
+    return st.nextUpcomingDueDate || st.projectedUpcomingDueDate || null;
+  }
+
   public formatDate(isoValue: string | null | undefined): string {
     return formatDateDDMMYYYY(isoValue);
   }

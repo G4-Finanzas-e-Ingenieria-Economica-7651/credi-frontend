@@ -231,6 +231,33 @@ describe('AccountStatementPageComponent', () => {
       expect(component.purchasesPage()).toBe(1);
     });
 
+    it('should fall back to the projected next due amount when no billed cutoff is upcoming', () => {
+      // Arrange
+      clientsApiSpy.getAccountStatement.and.returnValue(
+        of({
+          ...upcomingOnlyStatement,
+          upcomingCutoffsTotal: 0,
+          nextUpcomingDueDate: null,
+          projectedUpcomingTotal: 128.61,
+          projectedUpcomingDueDate: '2026-12-05',
+          projectedUpcomingItemCount: 2,
+        }),
+      );
+      fixture = TestBed.createComponent(AccountStatementPageComponent);
+
+      // Act
+      fixture.detectChanges();
+      const upcomingCard = fixture.nativeElement.querySelector(
+        '[data-testid="account-upcoming-card"]',
+      ) as HTMLElement;
+
+      // Assert
+      expect(upcomingCard.textContent).toContain('S/ 128.61');
+      expect(upcomingCard.textContent).toContain('Vence 05/12/2026');
+      expect(upcomingCard.textContent).toContain('Proyectado · 2');
+      expect(upcomingCard.textContent).toContain('obligaciones');
+    });
+
     it('should submit inline payment when oldestUnpaidCutOffId is present and switch to Vista cliente', () => {
       // Arrange
       const dueStatement: AccountStatement = {
