@@ -76,23 +76,44 @@ describe('CollectionsPageComponent', () => {
     documentNumber: '72819043',
     clientPhone: '987654321',
     currency: 'PEN',
-    paymentDueDate: '2026-11-24',
-    overdueDays: 4,
+    paymentDueDate: '2026-11-05',
+    overdueDays: 5,
     creditLimit: 500,
-    availableCredit: 360,
-    totalDueToday: 142.85,
+    availableCredit: 356.81,
+    totalDueToday: 143.19,
     imputationBreakdown: {
-      mora: 1.85,
-      interesCompensatorio: 11.0,
-      capital: 130.0,
-      total: 142.85,
+      mora: 0.07,
+      interesCompensatorio: 5.09,
+      capital: 138.03,
+      total: 143.19,
     },
     projectedRemainingCutoffBalance: 0,
     availableCreditAfterPayment: 500,
+    evaluationDate: '2026-11-10',
+    compensatoryRateLabel: 'TEA 18.50%',
+    moratoryRateLabel: 'TEA 3.50%',
+    originalCompensatoryInterest: 4.75,
+    overdueCompensatoryInterest: 0.34,
+    items: [
+      {
+        ticketCode: 'REC-9001',
+        description: 'Canasta semanal',
+        itemType: 'COMPRA',
+        purchaseDate: '2026-10-05',
+        dueDate: '2026-11-05',
+        originalDays: 31,
+        overdueDays: 5,
+        capital: 138.03,
+        originalCompensatory: 4.75,
+        overdueCompensatory: 0.34,
+        totalDue: 143.12,
+      },
+    ],
   };
 
   const emittedReceipt: PaymentReceipt = {
     paymentId: 'pay-900',
+    receiptCode: 'PAG-0900',
     cutOffId: 'cut-1',
     storeName: 'Bodega Don Jose',
     clientId: 'cli-1',
@@ -100,14 +121,14 @@ describe('CollectionsPageComponent', () => {
     clientName: 'Maria Mendoza',
     documentNumber: '72819043',
     currency: 'PEN',
-    paymentDateTime: '2026-11-28T10:00:00',
+    paymentDateTime: '2026-11-10T10:00:00',
     paymentMethod: 'YAPE_PLIN',
     operationNumber: 'OP-778219',
     allocation: {
-      mora: 1.85,
-      interesCompensatorio: 11.0,
-      capital: 130.0,
-      total: 142.85,
+      mora: 0.07,
+      interesCompensatorio: 5.09,
+      capital: 138.03,
+      total: 143.19,
     },
     remainingCutoffBalance: 0,
     availableCreditAfterPayment: 500,
@@ -134,6 +155,7 @@ describe('CollectionsPageComponent', () => {
     opsApiSpy = jasmine.createSpyObj<StoreOperationsApiService>('StoreOperationsApiService', [
       'getPendingCollection',
       'registerPayment',
+      'registerEarlySettlement',
     ]);
 
     clientsApiSpy.listClients.and.returnValue(of([clearClient, debtorClient]));
@@ -143,6 +165,7 @@ describe('CollectionsPageComponent', () => {
         : of({ ...pendingSummary, cutOffId: '', totalDueToday: 0 }),
     );
     opsApiSpy.registerPayment.and.returnValue(of(emittedReceipt));
+    opsApiSpy.registerEarlySettlement.and.returnValue(of(emittedReceipt));
 
     await TestBed.configureTestingModule({
       imports: [CollectionsPageComponent],
@@ -213,7 +236,7 @@ describe('CollectionsPageComponent', () => {
       expect(fixedBadgeWhenTrue.textContent).toContain('Fecha operativa: 28/11/2026');
       expect(fixedBadgeWhenFalse).toBeNull();
       expect(amountInput.readOnly).toBeTrue();
-      expect(amountInput.value).toBe('142.85');
+      expect(amountInput.value).toBe('143.19');
       expect(pageText).toContain('salvo autorizacion legal o contractual');
       expect(pageText).toContain('Credi no cobra gastos ni portes (S/ 0.00)');
     });
@@ -257,7 +280,7 @@ describe('CollectionsPageComponent', () => {
       // Assert
       expect(opsApiSpy.registerPayment).toHaveBeenCalledWith({
         cutOffId: 'cut-1',
-        amountReceived: 142.85,
+        amountReceived: 143.19,
         paymentMethod: 'YAPE_PLIN',
         operationNumber: 'OP-778219',
       });
@@ -289,10 +312,187 @@ describe('CollectionsPageComponent', () => {
       expect(component.selectedClientId()).toBe('cli-1');
       expect(opsApiSpy.registerPayment).toHaveBeenCalledWith({
         cutOffId: 'cut-1',
-        amountReceived: 142.85,
+        amountReceived: 143.19,
         paymentMethod: 'EFECTIVO',
         operationNumber: null,
       });
+    });
+
+    it('should recalculate pending collection by paymentDate, display rate badge, Art. 1257 comp breakdown, and items table', () => {
+      // Arrange
+      fixture = TestBed.createComponent(CollectionsPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+
+      const dateInput = fixture.nativeElement.querySelector(
+        '[data-testid="collections-payment-date-input"]',
+      ) as HTMLInputElement;
+      const recalcBtn = fixture.nativeElement.querySelector(
+        '[data-testid="collections-recalculate-btn"]',
+      ) as HTMLButtonElement;
+      const rateBadge = fixture.nativeElement.querySelector(
+        '[data-testid="collections-rate-badge"]',
+      ) as HTMLElement;
+      const compBreakdown = fixture.nativeElement.querySelector(
+        '[data-testid="collections-comp-breakdown"]',
+      ) as HTMLElement;
+      const itemsTable = fixture.nativeElement.querySelector(
+        '[data-testid="collections-items-table"]',
+      ) as HTMLElement;
+
+      // Act
+      dateInput.value = '2026-11-05';
+      dateInput.dispatchEvent(new Event('input'));
+      component.onPaymentDateChange('2026-11-05');
+      recalcBtn.click();
+      fixture.detectChanges();
+
+      component.selectMethod('EFECTIVO');
+      component.registerPayment(pendingSummary);
+      fixture.detectChanges();
+
+      // Assert
+      expect(rateBadge.textContent).toContain('TEA 18.50%');
+      expect(rateBadge.textContent).toContain('TEA 3.50%');
+      expect(compBreakdown.textContent).toContain('Original S/ 4.75 + atraso');
+      expect(compBreakdown.textContent).toContain('5 días');
+      expect(compBreakdown.textContent).toContain('S/ 0.34');
+      expect(itemsTable.textContent).toContain('REC-9001');
+      expect(itemsTable.textContent).toContain('05/10/2026');
+      expect(opsApiSpy.getPendingCollection).toHaveBeenCalledWith('cli-1', '2026-11-05');
+      expect(opsApiSpy.registerPayment).toHaveBeenCalledWith({
+        cutOffId: 'cut-1',
+        amountReceived: 143.19,
+        paymentMethod: 'EFECTIVO',
+        operationNumber: null,
+        paymentDate: '2026-11-05',
+      });
+    });
+
+    it('should render early settlement options for 0-day and non-zero-day targets, require op number for digital, and emit PAG-XXXX receipt', () => {
+      // Arrange
+      const earlySummary: CollectionPendingSummary = {
+        ...pendingSummary,
+        cutOffId: null,
+        paymentDueDate: null,
+        overdueDays: 0,
+        totalDueToday: 0,
+        imputationBreakdown: { mora: 0, interesCompensatorio: 0, capital: 0, total: 0 },
+        compensatoryRateLabel: 'TNA 24.00% cap. diaria (TEA 27.11%)',
+        moratoryRateLabel: 'TNA 12.00% cap. diaria (TEA 12.75%)',
+        earlySettlementOptions: [
+          {
+            targetType: 'COMPRA',
+            targetId: 'comp-zero',
+            ticketCode: 'REC-9110',
+            description: 'Compra mismo día',
+            purchaseDate: '2026-11-10',
+            scheduledDueDate: '2026-12-05',
+            elapsedDays: 0,
+            scheduledDays: 25,
+            capital: 100.0,
+            accruedInterest: 0.0,
+            scheduledInterest: 1.68,
+            savings: 1.68,
+            totalToPayToday: 100.0,
+          },
+          {
+            targetType: 'COMPRA',
+            targetId: 'comp-elena',
+            ticketCode: 'REC-9105',
+            description: 'Licuadora Oster 600W',
+            purchaseDate: '2026-11-01',
+            scheduledDueDate: '2026-12-05',
+            elapsedDays: 9,
+            scheduledDays: 34,
+            capital: 240.0,
+            accruedInterest: 1.44,
+            scheduledInterest: 5.5,
+            savings: 4.06,
+            totalToPayToday: 241.44,
+          },
+        ],
+      };
+      opsApiSpy.getPendingCollection.and.returnValue(of(earlySummary));
+      opsApiSpy.registerEarlySettlement.and.returnValue(
+        of({
+          ...emittedReceipt,
+          receiptCode: 'PAG-0105',
+          allocation: { mora: 0, interesCompensatorio: 1.44, capital: 240.0, total: 241.44 },
+        }),
+      );
+
+      fixture = TestBed.createComponent(CollectionsPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+
+      const emptyCard = fixture.nativeElement.querySelector(
+        '[data-testid="collections-pending-empty"]',
+      ) as HTMLElement;
+      const rateBadge = emptyCard.querySelector(
+        '[data-testid="collections-rate-badge"]',
+      ) as HTMLElement;
+      const earlySection = fixture.nativeElement.querySelector(
+        '[data-testid="collections-early-settlement-section"]',
+      ) as HTMLElement;
+      const zeroBadge = fixture.nativeElement.querySelector(
+        '[data-testid="collections-early-zero-days-badge"]',
+      ) as HTMLElement;
+
+      // Act: open Elena's early settlement and validate required op number on POS
+      component.onPaymentDateChange('2026-11-10');
+      component.recalculatePending();
+      fixture.detectChanges();
+
+      const settleBtn = fixture.nativeElement.querySelector(
+        '[data-testid="collections-early-settle-btn-comp-elena"]',
+      ) as HTMLButtonElement;
+      settleBtn.click();
+      fixture.detectChanges();
+
+      const posTab = fixture.nativeElement.querySelector(
+        '[data-testid="collections-early-method-POS"]',
+      ) as HTMLButtonElement;
+      posTab.click();
+      fixture.detectChanges();
+
+      const confirmBtn = fixture.nativeElement.querySelector(
+        '[data-testid="collections-early-confirm-btn"]',
+      ) as HTMLButtonElement;
+      confirmBtn.click();
+      fixture.detectChanges();
+      const missingOpError = fixture.nativeElement.querySelector(
+        '[data-testid="collections-early-error"]',
+      )?.textContent;
+
+      const opInput = fixture.nativeElement.querySelector(
+        '[data-testid="collections-early-operation-input"]',
+      ) as HTMLInputElement;
+      opInput.value = 'POS-8821';
+      opInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      confirmBtn.click();
+      fixture.detectChanges();
+
+      // Assert
+      expect(emptyCard.textContent).toContain('S/ 0.00');
+      expect(rateBadge.textContent).toContain('TNA 24.00% cap. diaria');
+      expect(earlySection.textContent).toContain('REC-9105');
+      expect(earlySection.textContent).toContain('S/ 4.06');
+      expect(earlySection.textContent).toContain('S/ 241.44');
+      expect(zeroBadge.textContent).toContain('0 días = S/ 0.00 interés');
+      expect(missingOpError).toContain('Ingresa el número de operación');
+      expect(opsApiSpy.registerEarlySettlement).toHaveBeenCalledWith({
+        targetType: 'COMPRA',
+        targetId: 'comp-elena',
+        amountReceived: 241.44,
+        paymentMethod: 'POS',
+        operationNumber: 'POS-8821',
+        paymentDate: '2026-11-10',
+      });
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="collections-receipt-code"]')?.textContent,
+      ).toContain('PAG-0105');
     });
   });
 

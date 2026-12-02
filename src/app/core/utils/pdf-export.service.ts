@@ -72,16 +72,26 @@ export class PdfExportService {
     });
 
     const finalY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 240;
+    let cursorY = finalY + 24;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
+    if ((detail.overdueCompensatoryInterest ?? 0) > 0) {
+      doc.text(
+        `Interés compensatorio por atraso: ${formatCurrency(detail.overdueCompensatoryInterest ?? 0, detail.currency)}`,
+        40,
+        cursorY,
+      );
+      cursorY += 18;
+    }
     doc.text(
       `Intereses por mora (ítem aparte): ${formatCurrency(detail.lateFeeInterest, detail.currency)}`,
       40,
-      finalY + 24,
+      cursorY,
     );
+    cursorY += 20;
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
-    doc.text(`Total a pagar: ${formatCurrency(detail.totalPayable, detail.currency)}`, 40, finalY + 44);
+    doc.text(`Total a pagar: ${formatCurrency(detail.totalPayable, detail.currency)}`, 40, cursorY);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
@@ -89,7 +99,7 @@ export class PdfExportService {
     doc.text(
       'Base comercial 360 días. Pago total obligatorio (Art. 1221 C.C.). Prelación legal: mora, interés y capital (Art. 1257 C.C.).',
       40,
-      finalY + 66,
+      cursorY + 22,
     );
 
     doc.save(`lista-corte-${detail.clientCode}-${detail.paymentDueDate}.pdf`);

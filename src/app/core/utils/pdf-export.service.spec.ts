@@ -225,6 +225,16 @@ describe('PdfExportService', () => {
       expect(
         textCalls.some((c) => c.text === 'Total a pagar: S/ 25.02' && c.x === 40),
       ).toBeTrue();
+
+      textCalls = [];
+      service.exportCutoffStatement({
+        ...detail,
+        overdueCompensatoryInterest: 0.34,
+        totalPayable: 25.36,
+      });
+      expect(
+        textCalls.some((c) => c.text === 'Interés compensatorio por atraso: S/ 0.34' && c.x === 40),
+      ).toBeTrue();
     });
 
     it('should generate and intercept PDF save/output for store account statement with CUOTAS and PAGO_UNICO rows', () => {

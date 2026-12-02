@@ -351,6 +351,79 @@
     max-width: 100%;
     border-radius: 12px;
   }
+
+  .credi-responsive-table-wrap {
+    container-type: inline-size;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    border-radius: 10px;
+  }
+
+  .credi-responsive-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .credi-responsive-table thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+  }
+
+  @container (width < 600px) {
+    .credi-responsive-table,
+    .credi-responsive-table thead,
+    .credi-responsive-table tbody,
+    .credi-responsive-table tr,
+    .credi-responsive-table th,
+    .credi-responsive-table td {
+      display: block;
+    }
+
+    .credi-responsive-table thead {
+      display: none;
+    }
+
+    .credi-responsive-table tbody tr {
+      margin-block-end: 0.75rem;
+      border: 1px solid #E5E7EB;
+      border-radius: 10px;
+      background-color: #FFFFFF;
+      padding: 0.75rem;
+    }
+
+    .credi-responsive-table tbody tr:last-child {
+      margin-block-end: 0;
+    }
+
+    .credi-responsive-table tbody th {
+      position: static;
+      padding: 0 0 0.5rem 0;
+      margin-block-end: 0.5rem;
+      border-bottom: 1px solid #F3F4F6;
+      text-align: left;
+      background-color: transparent;
+    }
+
+    .credi-responsive-table tbody td {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.25rem 0;
+      border: 0;
+      text-align: right;
+    }
+
+    .credi-responsive-table tbody td::before {
+      content: attr(data-label) ': ';
+      font-weight: 600;
+      color: #6B7280;
+      text-align: left;
+      flex-shrink: 0;
+    }
+  }
 }
 
 .safe-pb {

@@ -9,6 +9,7 @@ import {
   CreatePurchaseRequest,
   CutoffDetail,
   CutoffOverview,
+  EarlySettlementRequest,
   InstallmentSimulationRequest,
   InstallmentSimulationResponse,
   PaymentReceipt,
@@ -133,13 +134,27 @@ export class StoreOperationsApiService {
    * Fetches the oldest unpaid cutoff statement ready for collection in Screen 9.
    *
    * @param clientId Client UUID.
+   * @param paymentDate Optional ISO date (YYYY-MM-DD) for evaluating overdue or early interest.
    * @returns Observable of CollectionPendingSummary.
    */
-  public getPendingCollection(clientId: string): Observable<CollectionPendingSummary> {
+  public getPendingCollection(
+    clientId: string,
+    paymentDate?: string,
+  ): Observable<CollectionPendingSummary> {
+    let params = new HttpParams();
+    const trimmedDate = paymentDate?.trim();
+    if (trimmedDate) {
+      params = params.set('paymentDate', trimmedDate);
+    }
+    const cacheKey = trimmedDate
+      ? `pending-collection:${clientId}:${trimmedDate}`
+      : `pending-collection:${clientId}`;
     return this.cache.readThrough(
       this.cacheScope(),
-      `pending-collection:${clientId}`,
-      this.http.get<CollectionPendingSummary>(`${this.baseUrl}/collections/client/${clientId}`),
+      cacheKey,
+      this.http.get<CollectionPendingSummary>(`${this.baseUrl}/collections/client/${clientId}`, {
+        params,
+      }),
       this.connectivity,
     );
   }
@@ -152,6 +167,16 @@ export class StoreOperationsApiService {
    */
   public registerPayment(payload: CreatePaymentRequest): Observable<PaymentReceipt> {
     return this.http.post<PaymentReceipt>(`${this.baseUrl}/payments`, payload);
+  }
+
+  /**
+   * Settles an unbilled purchase or upcoming cutoff ahead of due date at actual elapsed days.
+   *
+   * @param payload Early settlement target, amount, payment method, and optional evaluation date.
+   * @returns Observable of PaymentReceipt.
+   */
+  public registerEarlySettlement(payload: EarlySettlementRequest): Observable<PaymentReceipt> {
+    return this.http.post<PaymentReceipt>(`${this.baseUrl}/payments/early-settle`, payload);
   }
 
   private cacheScope(): string {

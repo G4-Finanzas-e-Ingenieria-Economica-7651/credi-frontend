@@ -119,9 +119,9 @@ describe('AccountStatementPageComponent', () => {
         cutoffDate: '2026-10-25',
         paymentDateTime: '2026-11-10T10:00:00',
         currency: 'PEN',
-        totalAmount: 142.85,
+        totalAmount: 143.19,
         mora: 0.07,
-        interesCompensatorio: 4.75,
+        interesCompensatorio: 5.09,
         capital: 138.03,
         paymentMethod: 'EFECTIVO',
         operationNumber: null,
@@ -237,8 +237,9 @@ describe('AccountStatementPageComponent', () => {
         ...upcomingOnlyStatement,
         overdueDays: 5,
         paymentDueDate: '2026-11-05',
-        totalDueToday: 142.85,
+        totalDueToday: 143.19,
         statementBaseTotal: 142.78,
+        imputationBreakdown: { mora: 0.07, interesCompensatorio: 5.09, capital: 138.03, total: 143.19 },
         oldestUnpaidCutOffId: 'cut-1',
         upcomingCutoffsTotal: 0,
       };
@@ -255,7 +256,7 @@ describe('AccountStatementPageComponent', () => {
         paymentDateTime: '2026-11-10T10:00:00',
         paymentMethod: 'EFECTIVO',
         operationNumber: null,
-        allocation: { mora: 0.07, interesCompensatorio: 4.75, capital: 138.03, total: 142.85 },
+        allocation: { mora: 0.07, interesCompensatorio: 5.09, capital: 138.03, total: 143.19 },
         remainingCutoffBalance: 0,
         availableCreditAfterPayment: 360.87,
       };
@@ -274,7 +275,7 @@ describe('AccountStatementPageComponent', () => {
       // Assert
       expect(opsApiSpy.registerPayment).toHaveBeenCalledWith({
         cutOffId: 'cut-1',
-        amountReceived: 142.85,
+        amountReceived: 143.19,
         paymentMethod: 'EFECTIVO',
         operationNumber: null,
       });

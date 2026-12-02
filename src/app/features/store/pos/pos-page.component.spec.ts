@@ -865,5 +865,74 @@ describe('PosPageComponent', () => {
         }),
       );
     }));
+
+    it('should render 7-decimal TEM/TCEA audit block and inline French schedule in CUOTAS, and single-payment audit note in PAGO_UNICO', fakeAsync(() => {
+      // Arrange
+      fixture = TestBed.createComponent(PosPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      tick(200);
+
+      // Act: add product and check PAGO_UNICO audit block first
+      component.addToCart(weightedProduct);
+      fixture.detectChanges();
+      const singleAuditEl = fixture.nativeElement.querySelector(
+        '[data-testid="pos-single-payment-audit"]',
+      ) as HTMLElement;
+      const singleAuditText = singleAuditEl?.textContent ?? '';
+
+      // Switch to CUOTAS with full grace + 3-installment schedule
+      opsApiSpy.simulateInstallments.and.returnValue(
+        of({
+          ...simPreview,
+          graceDays: 16,
+          tem: 0.014245748,
+          capitalizedPrincipal: 9.57,
+          constantInstallment: 3.28,
+          totalPayable: 9.84,
+          totalInterest: 0.34,
+          schedule: [
+            { period: 0, dueDate: '2026-11-05', isGrace: true, interest: 0.07, amortization: 0, payment: 0, balance: 9.57 },
+            { period: 1, dueDate: '2026-12-05', isGrace: false, interest: 0.14, amortization: 3.14, payment: 3.28, balance: 6.43 },
+            { period: 2, dueDate: '2027-01-05', isGrace: false, interest: 0.09, amortization: 3.19, payment: 3.28, balance: 3.24 },
+            { period: 3, dueDate: '2027-02-05', isGrace: false, interest: 0.05, amortization: 3.24, payment: 3.29, balance: 0 },
+          ],
+        }),
+      );
+      component.selectModality('CUOTAS');
+      component.onInstallmentsChange(3);
+      fixture.detectChanges();
+      tick(200);
+      fixture.detectChanges();
+
+      const auditBlock = fixture.nativeElement.querySelector(
+        '[data-testid="pos-installment-audit-summary"]',
+      ) as HTMLElement;
+      const temText = fixture.nativeElement.querySelector(
+        '[data-testid="pos-audit-tem"]',
+      )?.textContent;
+      const tceaText = fixture.nativeElement.querySelector(
+        '[data-testid="pos-audit-tcea"]',
+      )?.textContent;
+      const scheduleToggle = fixture.nativeElement.querySelector(
+        '[data-testid="pos-audit-schedule-toggle"]',
+      ) as HTMLElement;
+      const scheduleTable = fixture.nativeElement.querySelector(
+        '[data-testid="pos-audit-schedule-table"]',
+      ) as HTMLElement;
+
+      // Assert
+      expect(singleAuditEl).not.toBeNull();
+      expect(singleAuditText).toContain('0 días hoy = S/ 0.00');
+      expect(auditBlock).not.toBeNull();
+      expect(auditBlock.textContent).toContain('16 días');
+      expect(auditBlock.textContent).toContain('05/11/2026');
+      expect(auditBlock.textContent).toContain('S/ 9.57');
+      expect(temText).toContain('1.4245748 %');
+      expect(tceaText).toContain('18.4999995 %');
+      expect(scheduleToggle.textContent).toContain('Ver cronograma (3 cuotas)');
+      expect(scheduleTable.textContent).toContain('Cuota 3');
+      expect(scheduleTable.textContent).toContain('S/ 0.00');
+    }));
   });
 });

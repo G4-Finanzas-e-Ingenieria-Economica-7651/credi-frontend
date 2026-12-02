@@ -74,6 +74,11 @@ export type PaymentMethod = 'EFECTIVO' | 'YAPE_PLIN' | 'POS';
 export type CutoffStatus = 'GENERADO' | 'VENCIDO' | 'PAGADO';
 
 /**
+ * Target entity type eligible for early settlement at the store cash desk.
+ */
+export type EarlySettlementTargetType = 'COMPRA' | 'CORTE';
+
+/**
  * Individual installment status within a French amortization schedule.
  */
 export type InstallmentStatus = 'PENDIENTE' | 'EXIGIBLE' | 'PAGADA';
@@ -606,6 +611,7 @@ export interface CutoffDetail {
   compAnnualRateDecimal: number;
   moraAnnualRateDecimal: number;
   items: CutoffLineItem[];
+  overdueCompensatoryInterest?: number;
   lateFeeInterest: number;
   totalPayable: number;
   status: CutoffStatus;
@@ -671,6 +677,42 @@ export interface AccountStatement {
 }
 
 /**
+ * Individual billed purchase or installment line inside a pending collection summary.
+ */
+export interface CollectionItemDetail {
+  ticketCode: string;
+  description: string;
+  itemType: string;
+  purchaseDate: string;
+  dueDate: string;
+  originalDays: number;
+  overdueDays: number;
+  capital: number;
+  originalCompensatory: number;
+  overdueCompensatory: number;
+  totalDue: number;
+}
+
+/**
+ * Unbilled purchase or upcoming cutoff eligible for early settlement at actual elapsed days.
+ */
+export interface EarlySettlementOption {
+  targetType: EarlySettlementTargetType;
+  targetId: string;
+  ticketCode: string;
+  description: string;
+  purchaseDate: string;
+  scheduledDueDate: string;
+  elapsedDays: number;
+  scheduledDays: number;
+  capital: number;
+  accruedInterest: number;
+  scheduledInterest: number;
+  savings: number;
+  totalToPayToday: number;
+}
+
+/**
  * Collection summary returned for a client's oldest unpaid cutoff.
  */
 export interface CollectionPendingSummary {
@@ -691,6 +733,13 @@ export interface CollectionPendingSummary {
   availableCreditAfterPayment: number;
   upcomingCutOffTotal?: number;
   upcomingPaymentDueDate?: string | null;
+  evaluationDate?: string;
+  compensatoryRateLabel?: string;
+  moratoryRateLabel?: string;
+  originalCompensatoryInterest?: number;
+  overdueCompensatoryInterest?: number;
+  items?: CollectionItemDetail[];
+  earlySettlementOptions?: EarlySettlementOption[];
 }
 
 /**
@@ -701,6 +750,19 @@ export interface CreatePaymentRequest {
   amountReceived: number;
   paymentMethod: PaymentMethod;
   operationNumber: string | null;
+  paymentDate?: string;
+}
+
+/**
+ * Request payload for POST /api/store/payments/early-settle.
+ */
+export interface EarlySettlementRequest {
+  targetType: EarlySettlementTargetType;
+  targetId: string;
+  amountReceived: number;
+  paymentMethod: PaymentMethod;
+  operationNumber: string | null;
+  paymentDate?: string;
 }
 
 /**

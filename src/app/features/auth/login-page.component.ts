@@ -45,7 +45,7 @@ const DEMO_ACCOUNTS: DemoAccountPreset[] = [
     profile: 'CLIENTE',
     identifier: 'maria.mendoza',
     password: 'ClienteMaria2026!',
-    note: 'CLI-001 · Mora 5 días · Total S/ 142.85',
+    note: 'CLI-001 · Mora 5 días · Total S/ 143.19',
   },
   {
     label: 'Carlos Ramos (Cliente · Al día)',

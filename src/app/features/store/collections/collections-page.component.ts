@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, effect, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -10,6 +10,7 @@ import {
   ClientSummary,
   CollectionPendingSummary,
   CurrencyCode,
+  EarlySettlementOption,
   PaymentMethod,
   PaymentReceipt,
 } from '../../../core/models/domain.models';
@@ -18,6 +19,7 @@ import {
   formatCurrency,
   formatDateDDMMYYYY,
   formatDateTimeDDMMYYYY,
+  formatRatePercent,
 } from '../../../core/utils/format.util';
 import {
   buildPaymentReceiptWhatsAppMessage,
@@ -270,6 +272,49 @@ import {
               <p class="text-xs text-muted">DNI de 8 dígitos o nombre.</p>
             </div>
 
+            <!-- Fecha de evaluacion selector -->
+            @if (selectedClientId()) {
+              <form
+                (ngSubmit)="recalculatePending()"
+                aria-label="Fecha de evaluación de cobranza"
+                class="credi-card p-5 space-y-2.5"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <label for="collections-payment-date" class="text-sm font-bold text-ink">
+                    Fecha de evaluación
+                  </label>
+                  <app-field-help
+                    title="Fecha de evaluación"
+                    description="Permite recalcular intereses compensatorios, mora y liquidación anticipada a una fecha específica."
+                    fieldKey="col-eval-date"
+                  />
+                </div>
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                  <input
+                    id="collections-payment-date"
+                    name="paymentDate"
+                    type="date"
+                    [ngModel]="selectedPaymentDate()"
+                    (ngModelChange)="onPaymentDateChange($event)"
+                    aria-describedby="collections-payment-date-help"
+                    data-testid="collections-payment-date-input"
+                    class="credi-input tabular-nums flex-1 min-w-0"
+                  />
+                  <button
+                    type="submit"
+                    [disabled]="pendingState() === 'loading'"
+                    data-testid="collections-recalculate-btn"
+                    class="credi-btn-secondary min-h-[44px] shrink-0"
+                  >
+                    Recalcular
+                  </button>
+                </div>
+                <p id="collections-payment-date-help" class="text-xs text-muted">
+                  Calcula intereses y liquidación anticipada a la fecha elegida.
+                </p>
+              </form>
+            }
+
             @if (pendingState() === 'loading') {
               <app-ui-state mode="loading" title="Consultando lista pendiente..." testIdPrefix="collections-pending" />
             } @else if (pendingState() === 'error') {
@@ -310,6 +355,16 @@ import {
                     >
                       {{ formatMoney(0, noDue.currency) }}
                     </p>
+                  </div>
+
+                  <div
+                    data-testid="collections-rate-badge"
+                    class="rounded-[8px] border border-border bg-paper px-3 py-2 text-xs text-slate flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums"
+                  >
+                    <span class="font-semibold text-ink">{{ compensatoryBadgeLabel(noDue) }}</span>
+                    @if (noDue.moratoryRateLabel) {
+                      <span>Mora: {{ noDue.moratoryRateLabel }}</span>
+                    }
                   </div>
 
                   @if ((noDue.upcomingCutOffTotal ?? 0) > 0) {
@@ -393,6 +448,16 @@ import {
                     {{ summary.imputationBreakdown.interesCompensatorio.toFixed(2) }} + capital
                     {{ summary.imputationBreakdown.capital.toFixed(2) }}
                   </p>
+                </div>
+
+                <div
+                  data-testid="collections-rate-badge"
+                  class="rounded-[8px] border border-border bg-paper px-3 py-2 text-xs text-slate flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums"
+                >
+                  <span class="font-semibold text-ink">{{ compensatoryBadgeLabel(summary) }}</span>
+                  @if (summary.moratoryRateLabel) {
+                    <span>Mora: {{ summary.moratoryRateLabel }}</span>
+                  }
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -552,6 +617,16 @@ import {
                       {{ formatMoney(summary.imputationBreakdown.interesCompensatorio, summary.currency) }}
                     </span>
                   </div>
+                  @if ((summary.overdueCompensatoryInterest ?? 0) > 0) {
+                    <p
+                      data-testid="collections-comp-breakdown"
+                      class="text-xs text-slate tabular-nums"
+                    >
+                      Original {{ formatMoney(originalCompAmount(summary), summary.currency) }} + atraso
+                      ({{ summary.overdueDays }} días)
+                      {{ formatMoney(summary.overdueCompensatoryInterest ?? 0, summary.currency) }}
+                    </p>
+                  }
                   <div class="w-full h-2.5 rounded-full bg-gray-100 overflow-hidden">
                     <div
                       data-testid="collections-bar-comp"
@@ -648,6 +723,274 @@ import {
             }
           </section>
         </div>
+
+        <!-- Full-Width Breakdown Table: Detalle de obligaciones del corte -->
+        @if (pendingState() === 'ready' && pendingSummary(); as summary) {
+          @if ((summary.items?.length ?? 0) > 0) {
+            <section class="credi-card p-5 mt-6 space-y-3 print:hidden">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 id="collections-items-caption" class="text-base font-extrabold text-ink">
+                    Detalle de obligaciones del corte
+                  </h2>
+                  <p class="text-xs text-muted">
+                    Desglose por operación al {{ formatDate(summary.evaluationDate || selectedPaymentDate()) }}.
+                  </p>
+                </div>
+                <span class="text-xs font-semibold text-slate tabular-nums">
+                  {{ summary.items?.length ?? 0 }} {{ (summary.items?.length ?? 0) === 1 ? 'ítem' : 'ítems' }}
+                </span>
+              </div>
+
+              <div
+                tabindex="0"
+                role="region"
+                aria-labelledby="collections-items-caption"
+                data-testid="collections-items-table"
+                class="credi-responsive-table-wrap"
+              >
+                <table class="credi-responsive-table text-xs sm:text-sm tabular-nums">
+                  <thead class="bg-paper text-left text-xs font-bold uppercase tracking-wider text-muted border-b border-border">
+                    <tr>
+                      <th scope="col" class="py-2.5 px-3">Ticket / Concepto</th>
+                      <th scope="col" class="py-2.5 px-3">Fecha compra</th>
+                      <th scope="col" class="py-2.5 px-3">Días (orig. + atraso)</th>
+                      <th scope="col" class="py-2.5 px-3 text-right">Capital</th>
+                      <th scope="col" class="py-2.5 px-3 text-right">Comp. orig.</th>
+                      <th scope="col" class="py-2.5 px-3 text-right">Comp. atraso</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-border">
+                    @for (item of summary.items ?? []; track item.ticketCode + '-' + $index) {
+                      <tr class="hover:bg-paper/60">
+                        <th scope="row" class="py-3 px-3 font-bold text-ink text-left align-top">
+                          <span class="block">{{ item.ticketCode }}</span>
+                          <span class="block text-xs font-normal text-slate">
+                            {{ item.description }} · {{ item.itemType }}
+                          </span>
+                        </th>
+                        <td data-label="Fecha compra" class="py-3 px-3 text-slate align-top">
+                          {{ formatDate(item.purchaseDate) }}
+                        </td>
+                        <td data-label="Días (orig. + atraso)" class="py-3 px-3 text-slate align-top">
+                          {{ item.originalDays }}d{{ item.overdueDays > 0 ? ' + ' + item.overdueDays + 'd atr.' : '' }}
+                        </td>
+                        <td data-label="Capital" class="py-3 px-3 text-right font-semibold text-ink align-top">
+                          {{ formatMoney(item.capital, summary.currency) }}
+                        </td>
+                        <td data-label="Comp. orig." class="py-3 px-3 text-right font-semibold text-ink align-top">
+                          {{ formatMoney(item.originalCompensatory, summary.currency) }}
+                        </td>
+                        <td
+                          data-label="Comp. atraso"
+                          class="py-3 px-3 text-right font-bold align-top"
+                          [class.text-comp-blue]="item.overdueCompensatory > 0"
+                          [class.text-slate]="item.overdueCompensatory <= 0"
+                        >
+                          {{ formatMoney(item.overdueCompensatory, summary.currency) }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          }
+        }
+
+        <!-- Separate Section: Pago anticipado (Liquidacion a hoy) -->
+        @if ((pendingState() === 'ready' || pendingState() === 'empty') && activeSummary(); as active) {
+          @if ((active.earlySettlementOptions?.length ?? 0) > 0) {
+            <section
+              data-testid="collections-early-settlement-section"
+              class="credi-card p-5 mt-6 space-y-4 print:hidden"
+            >
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 class="text-base font-extrabold text-ink">
+                    Pago anticipado (Liquidación a hoy)
+                  </h2>
+                  <p class="text-xs text-slate mt-0.5">
+                    Cobra únicamente los días efectivos transcurridos desde la compra hasta la fecha de evaluación.
+                  </p>
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-emerald-soft border border-emerald-ring text-xs font-bold text-emerald tabular-nums">
+                  {{ active.earlySettlementOptions?.length ?? 0 }}
+                  {{ (active.earlySettlementOptions?.length ?? 0) === 1 ? 'opción' : 'opciones' }}
+                </span>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                @for (option of active.earlySettlementOptions ?? []; track option.targetId) {
+                  <article
+                    [attr.data-testid]="'collections-early-option-' + option.targetId"
+                    class="rounded-[12px] border border-border bg-paper/70 p-4 space-y-3 flex flex-col justify-between"
+                  >
+                    <div class="space-y-2.5">
+                      <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0">
+                          <p class="text-sm font-extrabold text-ink tabular-nums">
+                            {{ option.ticketCode }}
+                          </p>
+                          <p class="text-xs text-slate break-words">
+                            {{ option.description }}
+                          </p>
+                        </div>
+                        <span class="shrink-0 px-2.5 py-0.5 rounded-[6px] bg-white border border-border text-[11px] font-semibold text-slate">
+                          {{ option.targetType === 'CORTE' ? 'Lista por vencer' : 'Compra sin corte' }}
+                        </span>
+                      </div>
+
+                      @if (option.elapsedDays === 0) {
+                        <span
+                          data-testid="collections-early-zero-days-badge"
+                          class="inline-flex items-center px-2.5 py-1 rounded-[6px] bg-emerald-soft border border-emerald-ring text-xs font-bold text-emerald tabular-nums"
+                        >
+                          0 días = {{ formatMoney(0, active.currency) }} interés
+                        </span>
+                      }
+
+                      <div class="grid grid-cols-2 gap-2.5 text-xs tabular-nums pt-1">
+                        <div>
+                          <p class="text-muted">Fecha compra</p>
+                          <p class="font-semibold text-ink">{{ formatDate(option.purchaseDate) }}</p>
+                        </div>
+                        <div>
+                          <p class="text-muted">Vence el</p>
+                          <p class="font-semibold text-ink">{{ formatDate(option.scheduledDueDate) }}</p>
+                        </div>
+                        <div>
+                          <p class="text-muted">Días transcurridos</p>
+                          <p class="font-semibold text-ink">
+                            {{ option.elapsedDays }} de {{ option.scheduledDays }} días
+                          </p>
+                        </div>
+                        <div>
+                          <p class="text-muted">Ahorro vs. vencimiento</p>
+                          <p class="font-bold text-emerald">
+                            {{ formatMoney(option.savings, active.currency) }}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div class="rounded-[10px] border border-border bg-white px-3.5 py-2.5 flex items-center justify-between gap-2 tabular-nums">
+                        <span class="text-xs font-semibold text-slate">Total a liquidar hoy</span>
+                        <span class="text-lg font-extrabold text-ink">
+                          {{ formatMoney(option.totalToPayToday, active.currency) }}
+                        </span>
+                      </div>
+                    </div>
+
+                    @if (activeEarlyOptionId() !== option.targetId) {
+                      <button
+                        type="button"
+                        (click)="openEarlySettlement(option)"
+                        [attr.data-testid]="'collections-early-settle-btn-' + option.targetId"
+                        class="credi-btn-primary w-full min-h-[44px]"
+                      >
+                        Liquidar anticipadamente
+                      </button>
+                    } @else {
+                      <div
+                        [attr.data-testid]="'collections-early-settle-panel-' + option.targetId"
+                        class="rounded-[10px] border border-emerald-ring bg-white p-3.5 space-y-3"
+                      >
+                        <p class="text-xs font-bold text-ink">
+                          Confirmar medio de pago · {{ formatMoney(option.totalToPayToday, active.currency) }}
+                        </p>
+
+                        <div
+                          class="grid grid-cols-3 gap-2"
+                          role="tablist"
+                          aria-label="Medio de pago para liquidación anticipada"
+                        >
+                          @for (method of paymentMethods; track method.value) {
+                            <button
+                              type="button"
+                              role="tab"
+                              [attr.aria-selected]="earlyMethod() === method.value"
+                              (click)="selectEarlyMethod(method.value)"
+                              [attr.data-testid]="'collections-early-method-' + method.value"
+                              class="min-h-[44px] px-2 rounded-[8px] border text-xs font-semibold transition-all"
+                              [class.border-2]="earlyMethod() === method.value"
+                              [class.border-emerald]="earlyMethod() === method.value"
+                              [class.bg-emerald-soft]="earlyMethod() === method.value"
+                              [class.text-emerald]="earlyMethod() === method.value"
+                              [class.border-border]="earlyMethod() !== method.value"
+                              [class.bg-white]="earlyMethod() !== method.value"
+                              [class.text-ink]="earlyMethod() !== method.value"
+                            >
+                              {{ method.label }}
+                            </button>
+                          }
+                        </div>
+
+                        @if (earlyMethod() !== 'EFECTIVO') {
+                          <div>
+                            <label
+                              for="collections-early-op-input"
+                              class="block text-xs font-bold text-ink mb-1"
+                            >
+                              N.º de operación <span class="text-danger">*</span>
+                            </label>
+                            <input
+                              id="collections-early-op-input"
+                              type="text"
+                              maxlength="30"
+                              required
+                              [ngModel]="earlyOperationNumber()"
+                              (ngModelChange)="earlyOperationNumber.set($event); earlyError.set(null)"
+                              [attr.aria-invalid]="earlyError() ? 'true' : null"
+                              aria-describedby="collections-early-op-help collections-early-error"
+                              placeholder="OP-778219"
+                              data-testid="collections-early-operation-input"
+                              class="credi-input tabular-nums"
+                            />
+                            <p id="collections-early-op-help" class="text-[11px] text-muted mt-1">
+                              Obligatorio para Yape/Plin o POS.
+                            </p>
+                          </div>
+                        }
+
+                        @if (earlyError()) {
+                          <div
+                            id="collections-early-error"
+                            role="alert"
+                            data-testid="collections-early-error"
+                            class="rounded-[8px] border border-danger-border bg-danger-bg p-2.5 text-xs font-medium text-danger"
+                          >
+                            {{ earlyError() }}
+                          </div>
+                        }
+
+                        <div class="flex flex-col sm:flex-row gap-2">
+                          <button
+                            type="button"
+                            (click)="confirmEarlySettlement(option)"
+                            [disabled]="submittingEarly()"
+                            data-testid="collections-early-confirm-btn"
+                            class="credi-btn-primary flex-1 min-h-[44px] text-xs"
+                          >
+                            {{ submittingEarly() ? 'Liquidando...' : 'Confirmar liquidación' }}
+                          </button>
+                          <button
+                            type="button"
+                            (click)="cancelEarlySettlement()"
+                            [disabled]="submittingEarly()"
+                            data-testid="collections-early-cancel-btn"
+                            class="credi-btn-secondary min-h-[44px] text-xs"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    }
+                  </article>
+                }
+              </div>
+            </section>
+          }
+        }
       }
     </app-shell-layout>
   `,
@@ -702,6 +1045,32 @@ export class CollectionsPageComponent implements OnInit {
   /** Emitted official payment receipt after collection succeeds. */
   public readonly receipt = signal<PaymentReceipt | null>(null);
 
+  /** Date input bound to the evaluation date selector (YYYY-MM-DD). */
+  public readonly selectedPaymentDate = signal<string>(this.operationalClock.operationalDate());
+
+  /** Active evaluation date explicitly requested via Recalcular (null uses default endpoint). */
+  public readonly evaluatedPaymentDate = signal<string | null>(null);
+
+  /** Target ID of the early settlement card currently showing inline tender confirmation. */
+  public readonly activeEarlyOptionId = signal<string | null>(null);
+
+  /** Payment tender method chosen for early settlement. */
+  public readonly earlyMethod = signal<PaymentMethod>('EFECTIVO');
+
+  /** Operation voucher number for digital early settlement tenders. */
+  public readonly earlyOperationNumber = signal('');
+
+  /** Early settlement submission in-progress flag. */
+  public readonly submittingEarly = signal(false);
+
+  /** Early settlement inline validation or server error message. */
+  public readonly earlyError = signal<string | null>(null);
+
+  /** Active collection summary regardless of whether client has overdue cutoffs or is up to date. */
+  public readonly activeSummary = computed(
+    () => this.pendingSummary() ?? this.noOverdueSummary(),
+  );
+
   /** Payment tender options matching Figure 9 tabs. */
   public readonly paymentMethods: { value: PaymentMethod; label: string }[] = [
     { value: 'EFECTIVO', label: 'Efectivo' },
@@ -722,6 +1091,17 @@ export class CollectionsPageComponent implements OnInit {
         normalizeText(c.clientCode).includes(query),
     );
   });
+
+  private dateTouchedByUser = false;
+
+  constructor() {
+    effect(() => {
+      this.operationalClock.syncVersion();
+      if (!this.dateTouchedByUser) {
+        this.selectedPaymentDate.set(this.operationalClock.operationalDate());
+      }
+    });
+  }
 
   /**
    * Loads store clients and initializes the pending collection view.
@@ -818,6 +1198,29 @@ export class CollectionsPageComponent implements OnInit {
   }
 
   /**
+   * Updates the evaluation date input value and marks it as manually edited.
+   *
+   * @param value Date string (YYYY-MM-DD).
+   */
+  public onPaymentDateChange(value: string): void {
+    this.dateTouchedByUser = true;
+    this.selectedPaymentDate.set(value);
+  }
+
+  /**
+   * Re-evaluates pending collection and early settlement figures for selectedPaymentDate().
+   */
+  public recalculatePending(): void {
+    const chosenDate = this.selectedPaymentDate().trim();
+    this.evaluatedPaymentDate.set(chosenDate || null);
+    this.submitError.set(null);
+    this.earlyError.set(null);
+    if (this.selectedClientId()) {
+      this.loadPendingForClient(this.selectedClientId());
+    }
+  }
+
+  /**
    * Switches payment tender tab and clears operation reference when returning to cash.
    *
    * @param method Target PaymentMethod.
@@ -850,6 +1253,7 @@ export class CollectionsPageComponent implements OnInit {
 
     this.submitting.set(true);
     this.submitError.set(null);
+    const evalDate = this.evaluatedPaymentDate();
 
     this.opsApi
       .registerPayment({
@@ -857,6 +1261,7 @@ export class CollectionsPageComponent implements OnInit {
         amountReceived: summary.totalDueToday,
         paymentMethod: method,
         operationNumber: method === 'EFECTIVO' ? null : op,
+        ...(evalDate ? { paymentDate: evalDate } : {}),
       })
       .subscribe({
         next: (emitted) => {
@@ -872,6 +1277,119 @@ export class CollectionsPageComponent implements OnInit {
           );
         },
       });
+  }
+
+  /**
+   * Opens inline tender confirmation for an early settlement option.
+   *
+   * @param option Selected EarlySettlementOption.
+   */
+  public openEarlySettlement(option: EarlySettlementOption): void {
+    this.activeEarlyOptionId.set(option.targetId);
+    this.earlyMethod.set('EFECTIVO');
+    this.earlyOperationNumber.set('');
+    this.earlyError.set(null);
+  }
+
+  /**
+   * Cancels the active early settlement inline confirmation panel.
+   */
+  public cancelEarlySettlement(): void {
+    this.activeEarlyOptionId.set(null);
+    this.earlyOperationNumber.set('');
+    this.earlyError.set(null);
+  }
+
+  /**
+   * Switches payment tender for early settlement and clears operation code on cash.
+   *
+   * @param method Target PaymentMethod.
+   */
+  public selectEarlyMethod(method: PaymentMethod): void {
+    this.earlyMethod.set(method);
+    this.earlyError.set(null);
+    if (method === 'EFECTIVO') {
+      this.earlyOperationNumber.set('');
+    }
+  }
+
+  /**
+   * Submits an early settlement request to POST /api/store/payments/early-settle and emits receipt.
+   *
+   * @param option Target EarlySettlementOption.
+   */
+  public confirmEarlySettlement(option: EarlySettlementOption): void {
+    const method = this.earlyMethod();
+    const op = this.earlyOperationNumber().trim();
+    if ((method === 'YAPE_PLIN' || method === 'POS') && !op) {
+      this.earlyError.set(
+        'Ingresa el número de operación para liquidaciones con Yape/Plin o POS.',
+      );
+      return;
+    }
+
+    this.submittingEarly.set(true);
+    this.earlyError.set(null);
+    const evalDate = this.evaluatedPaymentDate();
+
+    this.opsApi
+      .registerEarlySettlement({
+        targetType: option.targetType,
+        targetId: option.targetId,
+        amountReceived: option.totalToPayToday,
+        paymentMethod: method,
+        operationNumber: method === 'EFECTIVO' ? null : op,
+        ...(evalDate ? { paymentDate: evalDate } : {}),
+      })
+      .subscribe({
+        next: (emitted) => {
+          this.submittingEarly.set(false);
+          this.activeEarlyOptionId.set(null);
+          this.earlyOperationNumber.set('');
+          this.receipt.set(emitted);
+          this.refreshClientsAndPending();
+        },
+        error: (err: unknown) => {
+          this.submittingEarly.set(false);
+          this.earlyError.set(
+            extractErrorMessage(err, 'No se pudo registrar la liquidación anticipada.'),
+          );
+        },
+      });
+  }
+
+  /**
+   * Resolves the contracted compensatory rate label for the summary card badge.
+   *
+   * @param summary CollectionPendingSummary payload.
+   * @returns Rate label string.
+   */
+  public compensatoryBadgeLabel(summary: CollectionPendingSummary): string {
+    if (summary.compensatoryRateLabel) {
+      return summary.compensatoryRateLabel;
+    }
+    const client = this.clients().find((c) => c.id === summary.clientId);
+    if (client) {
+      return `Comp.: TEA ${formatRatePercent(client.compAnnualEffectiveRateDecimal, 2)}`;
+    }
+    return 'Tasa compensatoria según contrato';
+  }
+
+  /**
+   * Resolves the original compensatory interest component before overdue days accrued.
+   *
+   * @param summary CollectionPendingSummary payload.
+   * @returns Non-negative original compensatory amount.
+   */
+  public originalCompAmount(summary: CollectionPendingSummary): number {
+    if (
+      summary.originalCompensatoryInterest !== undefined &&
+      summary.originalCompensatoryInterest !== null
+    ) {
+      return summary.originalCompensatoryInterest;
+    }
+    const overdueComp = summary.overdueCompensatoryInterest ?? 0;
+    return Math.max(0, Number((summary.imputationBreakdown.interesCompensatorio - overdueComp).toFixed(2)));
   }
 
   /**
@@ -1012,8 +1530,11 @@ export class CollectionsPageComponent implements OnInit {
     this.pendingError.set('');
     this.pendingSummary.set(null);
     this.noOverdueSummary.set(null);
+    this.activeEarlyOptionId.set(null);
+    this.earlyError.set(null);
 
-    this.opsApi.getPendingCollection(clientId).subscribe({
+    const evalDate = this.evaluatedPaymentDate() ?? undefined;
+    this.opsApi.getPendingCollection(clientId, evalDate).subscribe({
       next: (summary) => {
         if (!summary || !summary.cutOffId || summary.totalDueToday <= 0) {
           this.pendingSummary.set(null);

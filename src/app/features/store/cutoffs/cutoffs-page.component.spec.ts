@@ -92,8 +92,9 @@ describe('CutoffsPageComponent', () => {
     clientId: 'cli-2',
     clientCode: 'CLI-002',
     clientName: 'Luis Quispe',
-    lateFeeInterest: 4.15,
-    totalPayable: 137.72,
+    overdueCompensatoryInterest: 0.34,
+    lateFeeInterest: 0.07,
+    totalPayable: 143.19,
     status: 'VENCIDO',
   };
 
@@ -248,6 +249,15 @@ describe('CutoffsPageComponent', () => {
       // Assert
       expect(opsApiSpy.getCutoffDetail).toHaveBeenCalledWith('cut-2');
       expect(component.selectedDetail()?.clientName).toBe('Luis Quispe');
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="cutoff-detail-overdue-comp"]')?.textContent,
+      ).toContain('Interés compensatorio por atraso');
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="cutoff-detail-overdue-comp"]')?.textContent,
+      ).toContain('S/ 0.34');
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="cutoff-detail-total"]')?.textContent,
+      ).toContain('S/ 143.19');
       expect(pdfExportSpy.exportCutoffStatement).toHaveBeenCalledWith(secondDetail);
       expect(waHref).toContain('https://wa.me/');
     });

@@ -124,14 +124,62 @@ describe('StoreOperationsApiService', () => {
       service
         .registerPayment({
           cutOffId: 'cut-1',
-          amountReceived: 142.85,
+          amountReceived: 143.19,
           paymentMethod: 'YAPE_PLIN',
           operationNumber: 'OP-778',
+          paymentDate: '2026-11-10',
         })
         .subscribe((res) => {
           payOut = res;
         });
-      httpMock.expectOne(`${environment.apiUrl}/store/payments`).flush(receiptResp);
+      const payReq = httpMock.expectOne(`${environment.apiUrl}/store/payments`);
+      expect(payReq.request.body).toEqual({
+        cutOffId: 'cut-1',
+        amountReceived: 143.19,
+        paymentMethod: 'YAPE_PLIN',
+        operationNumber: 'OP-778',
+        paymentDate: '2026-11-10',
+      });
+      payReq.flush(receiptResp);
+
+      let earlyOut: PaymentReceipt | undefined;
+      service
+        .registerEarlySettlement({
+          targetType: 'COMPRA',
+          targetId: 'comp-4',
+          amountReceived: 241.44,
+          paymentMethod: 'EFECTIVO',
+          operationNumber: null,
+          paymentDate: '2026-11-10',
+        })
+        .subscribe((res) => {
+          earlyOut = res;
+        });
+      const earlyReq = httpMock.expectOne(`${environment.apiUrl}/store/payments/early-settle`);
+      expect(earlyReq.request.body).toEqual({
+        targetType: 'COMPRA',
+        targetId: 'comp-4',
+        amountReceived: 241.44,
+        paymentMethod: 'EFECTIVO',
+        operationNumber: null,
+        paymentDate: '2026-11-10',
+      });
+      earlyReq.flush({ ...receiptResp, receiptCode: 'PAG-0044' });
+
+      let datedPending: CollectionPendingSummary | undefined;
+      service.getPendingCollection('cli-4', '2026-11-10').subscribe((res) => {
+        datedPending = res;
+      });
+      const datedReq = httpMock.expectOne(
+        (req) =>
+          req.url === `${environment.apiUrl}/store/collections/client/cli-4` &&
+          req.params.get('paymentDate') === '2026-11-10',
+      );
+      datedReq.flush({
+        clientId: 'cli-4',
+        evaluationDate: '2026-11-10',
+        totalDueToday: 0,
+      } as CollectionPendingSummary);
 
       // Assert
       expect(simOut?.constantInstallment).toBe(41.46);
@@ -140,6 +188,8 @@ describe('StoreOperationsApiService', () => {
       expect(objCycleOut?.totalReceivable).toBe(142.78);
       expect(objBothOut?.totalReceivable).toBe(142.78);
       expect(payOut?.paymentId).toBe('pay-1');
+      expect(earlyOut?.receiptCode).toBe('PAG-0044');
+      expect(datedPending?.evaluationDate).toBe('2026-11-10');
     });
 
     it('should support referenceDate-only object overload on generateCutoffs', () => {
@@ -167,7 +217,7 @@ describe('StoreOperationsApiService', () => {
       const purchases = [{ id: 'pur-1', ticketCode: 'TCK-01' } as PurchaseRecord];
       const overview = { generatedListsCount: 2, clients: [] } as unknown as CutoffOverview;
       const detail = { cutoffId: 'cut-1', totalPayable: 142.78 } as CutoffDetail;
-      const pending = { cutOffId: 'cut-1', totalDueToday: 142.85 } as CollectionPendingSummary;
+      const pending = { cutOffId: 'cut-1', totalDueToday: 143.19 } as CollectionPendingSummary;
 
       service.listPurchases('cli-1').subscribe();
       httpMock

@@ -255,6 +255,23 @@ import { formatShortDateDDMM } from '../../../shared/utils/ops-format.util';
                     </div>
                   }
 
+                  @if ((detail.overdueCompensatoryInterest ?? 0) > 0) {
+                    <div
+                      data-testid="cutoff-detail-overdue-comp"
+                      class="rounded-[10px] border border-dashed border-gray-300 bg-paper p-3.5 flex items-center justify-between gap-3"
+                    >
+                      <div>
+                        <p class="text-sm font-bold text-ink">Interés compensatorio por atraso</p>
+                        <p class="text-xs text-muted tabular-nums mt-0.5">
+                          Devengado después del {{ formatDate(detail.paymentDueDate) }} hasta la fecha de evaluación.
+                        </p>
+                      </div>
+                      <p class="text-sm font-extrabold text-comp-blue tabular-nums shrink-0">
+                        {{ formatMoney(detail.overdueCompensatoryInterest ?? 0, detail.currency) }}
+                      </p>
+                    </div>
+                  }
+
                   <!-- Dashed Late Fee Item -->
                   <div
                     data-testid="cutoff-detail-mora"

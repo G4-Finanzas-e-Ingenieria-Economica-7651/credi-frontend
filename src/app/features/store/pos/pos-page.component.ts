@@ -14,6 +14,7 @@ import {
   ClientSummary,
   CreatePurchaseRequest,
   CurrencyCode,
+  InstallmentScheduleItem,
   InstallmentSimulationResponse,
   PaymentModality,
   ProductItem,
@@ -644,6 +645,143 @@ const POS_DRAFT_STORAGE_KEY = 'credi_pos_draft_v1';
                     />
                     <span>Aplicar periodo de gracia hasta pago del ciclo</span>
                   </label>
+
+                  @if (cartTotal() > 0 && simulationPreview(); as sim) {
+                    <div
+                      data-testid="pos-installment-audit-summary"
+                      class="rounded-[10px] border border-border bg-paper/80 p-3.5 space-y-3 text-xs tabular-nums"
+                    >
+                      <div class="flex items-center justify-between gap-2">
+                        <p class="font-extrabold text-ink">Auditoría financiera (Método francés)</p>
+                        <span class="text-[11px] font-semibold text-muted">360/30</span>
+                      </div>
+
+                      <div class="grid grid-cols-2 gap-2.5">
+                        <div class="rounded-[8px] border border-border bg-white p-2.5">
+                          <p class="text-[11px] text-muted">Días de gracia total</p>
+                          <p class="font-bold text-ink mt-0.5">
+                            {{ sim.graceDays === 0 ? '0 días (sin gracia)' : sim.graceDays + ' días' }}
+                          </p>
+                          <p class="text-[11px] text-slate mt-0.5">
+                            Fin de gracia: {{ graceEndDateLabel(sim) }}
+                          </p>
+                        </div>
+                        <div class="rounded-[8px] border border-border bg-white p-2.5">
+                          <p class="text-[11px] text-muted">Saldo capitalizado (P')</p>
+                          <p class="font-bold text-ink mt-0.5">
+                            {{ formatMoney(sim.capitalizedPrincipal, currentCurrency()) }}
+                          </p>
+                        </div>
+                        <div class="rounded-[8px] border border-border bg-white p-2.5">
+                          <p class="text-[11px] text-muted">TEM (7 decimales)</p>
+                          <p data-testid="pos-audit-tem" class="font-bold text-ink mt-0.5">
+                            {{ formatRateDecimals(sim.tem, 7) }}
+                          </p>
+                        </div>
+                        <div class="rounded-[8px] border border-border bg-white p-2.5">
+                          <p class="text-[11px] text-muted">Cuota mensual (R)</p>
+                          <p class="font-bold text-emerald mt-0.5">
+                            {{ formatMoney(sim.constantInstallment, currentCurrency()) }}
+                          </p>
+                          <p class="text-[11px] text-slate mt-0.5">
+                            1.ª cuota vence: {{ firstInstallmentDateLabel() }}
+                          </p>
+                        </div>
+                        <div class="rounded-[8px] border border-border bg-white p-2.5">
+                          <p class="text-[11px] text-muted">Total intereses</p>
+                          <p class="font-bold text-ink mt-0.5">
+                            {{ formatMoney(sim.totalInterest, currentCurrency()) }}
+                          </p>
+                        </div>
+                        <div class="rounded-[8px] border border-border bg-white p-2.5">
+                          <p class="text-[11px] text-muted">TCEA (sin comisiones)</p>
+                          <p data-testid="pos-audit-tcea" class="font-bold text-ink mt-0.5">
+                            {{ formatRateDecimals(effectiveTceaDecimal(sim), 7) }}
+                          </p>
+                        </div>
+                      </div>
+
+                      <details class="rounded-[8px] border border-border bg-white">
+                        <summary
+                          data-testid="pos-audit-schedule-toggle"
+                          class="min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-xs font-bold text-emerald cursor-pointer list-none"
+                        >
+                          <span>Ver cronograma ({{ installmentRows(sim).length }} cuotas)</span>
+                          <app-outline-icon name="caret-down" [size]="15"></app-outline-icon>
+                        </summary>
+                        <div class="p-2.5 pt-0 border-t border-border">
+                          <div
+                            tabindex="0"
+                            role="region"
+                            aria-label="Cronograma de amortización en cuotas"
+                            data-testid="pos-audit-schedule-table"
+                            class="credi-responsive-table-wrap pt-2"
+                          >
+                            <table class="credi-responsive-table text-[11px] tabular-nums">
+                              <thead class="bg-paper text-left font-bold text-muted border-b border-border">
+                                <tr>
+                                  <th scope="col" class="py-1.5 px-2">Cuota #</th>
+                                  <th scope="col" class="py-1.5 px-2">Vence</th>
+                                  <th scope="col" class="py-1.5 px-2 text-right">Capital</th>
+                                  <th scope="col" class="py-1.5 px-2 text-right">Interés</th>
+                                  <th scope="col" class="py-1.5 px-2 text-right">Importe</th>
+                                  <th scope="col" class="py-1.5 px-2 text-right">Saldo</th>
+                                </tr>
+                              </thead>
+                              <tbody class="divide-y divide-border">
+                                @for (row of sim.schedule; track row.period + '-' + row.dueDate) {
+                                  <tr>
+                                    <th scope="row" class="py-1.5 px-2 font-bold text-ink text-left">
+                                      {{ row.isGrace ? 'Gracia' : 'Cuota ' + row.period }}
+                                    </th>
+                                    <td data-label="Vence" class="py-1.5 px-2 text-slate">
+                                      {{ formatDate(row.dueDate) }}
+                                    </td>
+                                    <td data-label="Capital" class="py-1.5 px-2 text-right text-ink">
+                                      {{ formatMoney(row.amortization, currentCurrency()) }}
+                                    </td>
+                                    <td data-label="Interés" class="py-1.5 px-2 text-right text-ink">
+                                      {{ formatMoney(row.interest, currentCurrency()) }}
+                                    </td>
+                                    <td data-label="Importe" class="py-1.5 px-2 text-right font-bold text-ink">
+                                      {{ formatMoney(row.payment, currentCurrency()) }}
+                                    </td>
+                                    <td data-label="Saldo" class="py-1.5 px-2 text-right text-slate">
+                                      {{ formatMoney(row.balance, currentCurrency()) }}
+                                    </td>
+                                  </tr>
+                                }
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      </details>
+                    </div>
+                  }
+                </div>
+              } @else if (modality() === 'PAGO_UNICO' && cartTotal() > 0 && singlePaymentPreview(); as sp) {
+                <div
+                  data-testid="pos-single-payment-audit"
+                  class="rounded-[10px] border border-border bg-paper/80 p-3.5 space-y-2 text-xs tabular-nums"
+                >
+                  <p class="font-extrabold text-ink">Detalle de pago único</p>
+                  <div class="grid grid-cols-3 gap-2">
+                    <div>
+                      <p class="text-[11px] text-muted">Fecha de compra</p>
+                      <p class="font-bold text-ink">{{ singlePurchaseDateLabel() }}</p>
+                    </div>
+                    <div>
+                      <p class="text-[11px] text-muted">Fecha límite</p>
+                      <p class="font-bold text-ink">{{ formatDate(sp.paymentDateIso) }}</p>
+                    </div>
+                    <div>
+                      <p class="text-[11px] text-muted">Días al venc.</p>
+                      <p class="font-bold text-ink">{{ sp.elapsedDays }} días</p>
+                    </div>
+                  </div>
+                  <p class="text-[11px] text-slate leading-relaxed">
+                    Si paga anticipadamente, solo se cobra interés por los días reales transcurridos (0 días hoy = {{ formatMoney(0, currentCurrency()) }}).
+                  </p>
                 </div>
               }
 
@@ -1724,6 +1862,68 @@ export class PosPageComponent implements OnInit {
    */
   public formatRate(decimalRate: number): string {
     return formatRatePercent(decimalRate, 2);
+  }
+
+  /**
+   * Formats a decimal rate with explicit precision (e.g. 7 decimals for TEM/TCEA auditability).
+   *
+   * @param decimalRate Decimal fraction rate.
+   * @param decimals Number of decimal digits.
+   * @returns Formatted percentage string.
+   */
+  public formatRateDecimals(decimalRate: number, decimals: number): string {
+    return formatRatePercent(decimalRate, decimals);
+  }
+
+  /**
+   * Resolves the grace period end date formatted as DD/MM/YYYY for the POS audit summary.
+   *
+   * @param sim Active installment simulation output.
+   * @returns Peruvian date label or 'Sin gracia'.
+   */
+  public graceEndDateLabel(sim: InstallmentSimulationResponse): string {
+    if (sim.graceDays <= 0) {
+      return 'Sin gracia';
+    }
+    const graceRow = sim.schedule.find((row) => row.isGrace);
+    if (graceRow) {
+      return formatDateDDMMYYYY(graceRow.dueDate);
+    }
+    return this.cyclePreview()?.paymentDateDDMMYYYY ?? '-';
+  }
+
+  /**
+   * Computes annual effective TCEA from the simulation TEM (no extra fees or insurance in Credi).
+   *
+   * @param sim Active installment simulation output.
+   * @returns Annual effective rate as decimal fraction.
+   */
+  public effectiveTceaDecimal(sim: InstallmentSimulationResponse): number {
+    if (!Number.isFinite(sim.tem) || sim.tem <= 0) {
+      return this.selectedClient()?.compAnnualEffectiveRateDecimal ?? 0;
+    }
+    return Math.pow(1 + sim.tem, 12) - 1;
+  }
+
+  /**
+   * Extracts non-grace installment schedule rows for the POS audit summary.
+   *
+   * @param sim Active installment simulation output.
+   * @returns Array of InstallmentScheduleItem excluding grace row.
+   */
+  public installmentRows(sim: InstallmentSimulationResponse): InstallmentScheduleItem[] {
+    return sim.schedule.filter((row) => !row.isGrace);
+  }
+
+  /**
+   * Returns the formatted purchase date (DD/MM/YYYY) used for the single-payment audit panel.
+   *
+   * @returns Peruvian purchase date string.
+   */
+  public singlePurchaseDateLabel(): string {
+    return formatDateDDMMYYYY(
+      this.draftPurchaseDateTime() || this.operationalClock.nowLocalInputValue(),
+    );
   }
 
   /**
