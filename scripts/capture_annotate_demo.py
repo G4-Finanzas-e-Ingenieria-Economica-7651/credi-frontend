@@ -3,12 +3,15 @@
 
 import argparse
 from datetime import date, timedelta
+from hashlib import sha256
 from io import BytesIO
+import math
 import os
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
-from urllib.parse import urlparse
+from typing import NamedTuple
+from urllib.parse import parse_qs, urlparse
 
 from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import expect, sync_playwright
@@ -17,6 +20,12 @@ from playwright.sync_api import expect, sync_playwright
 FRONTEND = Path(__file__).resolve().parents[1]
 SEED_CLIENT = "33333333-3333-4333-8333-00000000000"
 REFERENCE_DATES = {date(2026, 12, 2), date(2026, 12, 3)}
+VIEWPORT = {"width": 1440, "height": 900}
+RED = (220, 38, 38, 255)
+RED_DARK = (153, 27, 27, 255)
+RED_TINT = (220, 38, 38, 20)
+WHITE = (255, 255, 255, 255)
+SHADOW = (15, 23, 42, 70)
 
 
 def resolve_luis_cutoff(today):
@@ -25,41 +34,267 @@ def resolve_luis_cutoff(today):
         cutoff -= timedelta(days=1)
     return cutoff
 
+def load_fonts():
+    for filename in ("segoeuib.ttf", "arialbd.ttf"):
+        path = Path("C:/Windows/Fonts") / filename
+        try:
+            return ImageFont.truetype(str(path), 15), ImageFont.truetype(str(path), 14)
+        except OSError:
+            continue
+    raise RuntimeError("No se pudo abrir Segoe UI Bold ni Arial Bold.")
 
-def capture(page, number, label, testid, staging):
-    page.bring_to_front()
-    target = page.get_by_test_id(testid).first
-    page.wait_for_function("""(id) => {
-        const node = document.querySelector(`[data-testid="${id}"]`);
-        return node && node.getBoundingClientRect().width > 0;
-    }""", arg=testid)
-    for _ in range(3):
-        box = target.evaluate("""async (node) => {
-            node.scrollIntoView({block: 'center', behavior: 'instant'});
-            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-            return node.getBoundingClientRect().toJSON();
-        }""")
-        if box["width"] > 0 and box["height"] > 0:
-            break
-    else:
-        raise RuntimeError(f"El control {testid} se desmontó antes de la captura.")
-    with Image.open(BytesIO(page.screenshot(animations="disabled"))) as source:
-        image = source.convert("RGB")
-    draw = ImageDraw.Draw(image)
-    x, y = box["x"], box["y"]
-    x2, y2 = x + box["width"], y + box["height"]
-    draw.rounded_rectangle(
-        (max(3, x - 4), max(3, y - 4), min(image.width - 3, x2 + 4), min(image.height - 3, y2 + 4)),
-        radius=9,
-        outline="#b91c1c",
-        width=4,
+
+class Box(NamedTuple):
+    left: float
+    top: float
+    right: float
+    bottom: float
+
+    def padded(self, pad):
+        return Box(self.left - pad, self.top - pad, self.right + pad, self.bottom + pad)
+
+    def contains(self, other):
+        return (
+            self.left <= other.left and self.top <= other.top
+            and self.right >= other.right and self.bottom >= other.bottom
+        )
+
+    def overlaps(self, other):
+        return (
+            self.left < other.right and self.right > other.left
+            and self.top < other.bottom and self.bottom > other.top
+        )
+
+
+class Callout(NamedTuple):
+    label: str
+    targets: tuple
+    preferred: str = "top"
+
+
+def mark(get, testid, label, preferred="top"):
+    return Callout(label, (get(testid).first,), preferred)
+
+
+def box_for(locator):
+    rect = locator.bounding_box()
+    if not rect or rect["width"] == 0 or rect["height"] == 0:
+        raise RuntimeError("Desapareció un elemento necesario para la captura.")
+    return Box(rect["x"], rect["y"], rect["x"] + rect["width"], rect["y"] + rect["height"])
+
+
+def bounds(boxes):
+    return Box(
+        min(box.left for box in boxes), min(box.top for box in boxes),
+        max(box.right for box in boxes), max(box.bottom for box in boxes),
     )
-    font = ImageFont.load_default(19)
-    width = int(draw.textlength(label, font=font)) + 28
-    caption_y = image.height - 44 if y < 100 else 12
-    draw.rounded_rectangle((12, caption_y, width + 12, caption_y + 34), radius=7, fill="#7f1d1d")
-    draw.text((26, caption_y + 6), label, font=font, fill="white")
-    image.save(staging / f"paso-{number:02}.png", optimize=True)
+
+
+def protected_boxes(page):
+    rects = page.evaluate("""() => {
+        const rects = [];
+        const add = (r) => {
+            if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight) {
+                rects.push([r.left, r.top, r.right, r.bottom]);
+            }
+        };
+        document.querySelectorAll(
+            'app-shell-layout > aside, aside[aria-label], input, select, textarea, button, a, img, summary',
+        ).forEach(el => {
+            const visibleControl = el.matches('app-field-help button')
+                ? el.querySelector('span[aria-hidden="true"]') ?? el
+                : el;
+            add(visibleControl.getBoundingClientRect());
+        });
+        const textNodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        for (let node = textNodes.nextNode(); node; node = textNodes.nextNode()) {
+            if (!node.textContent.trim() || node.parentElement?.closest('script, style, noscript')) {
+                continue;
+            }
+            range.selectNodeContents(node);
+            for (const rect of range.getClientRects()) add(rect);
+        }
+        return rects;
+    }""")
+    return [Box(*rect) for rect in rects]
+
+
+def frame_box(target, canvas, protected):
+    for pad in (5, 4, 7, 9, 12, 16, 20):
+        box = target.padded(pad)
+        edge = 3
+        strokes = (
+            Box(box.left - edge, box.top - edge, box.right + edge, box.top + edge),
+            Box(box.left - edge, box.bottom - edge, box.right + edge, box.bottom + edge),
+            Box(box.left - edge, box.top, box.left + edge, box.bottom),
+            Box(box.right - edge, box.top, box.right + edge, box.bottom),
+        )
+        if canvas.contains(box.padded(edge)) and not any(
+            stroke.overlaps(rect) for stroke in strokes for rect in protected
+        ):
+            return box
+    return None
+
+
+def measure_pill(draw, label, tag_font, number_font):
+    left, top, right, bottom = draw.textbbox((0, 0), label, font=tag_font)
+    nx, ny, nr, nb = draw.textbbox((0, 0), "1", font=number_font)
+    diameter = max(24, nr - nx + 12, nb - ny + 10)
+    return 10 + diameter + 8 + right - left + 12, max(diameter + 8, bottom - top + 14), diameter
+
+
+def pill_candidates(box, width, height, preferred):
+    sides = (preferred,) + tuple(side for side in ("top", "bottom", "left", "right") if side != preferred)
+    for gap in (32, 24, 44, 56, 72, 96, 128, 160, 200):
+        for side in sides:
+            horizontal = side in ("top", "bottom")
+            length = width if horizontal else height
+            first, last = (box.left, box.right) if horizontal else (box.top, box.bottom)
+            center = (first + last - length) / 2
+            offsets = (0, first - center, last - length - center)
+            offsets += tuple(sign * step for step in range(24, 241, 24) for sign in (-1, 1))
+            for offset in offsets:
+                pos = center + offset
+                if horizontal:
+                    x = pos
+                    y = box.top - gap - height if side == "top" else box.bottom + gap
+                    axis = max(first + 4, min(last - 4, x + width / 2))
+                    start = (max(x + 4, min(x + width - 4, axis)), y + height if side == "top" else y)
+                    tip = (axis, box.top - 4 if side == "top" else box.bottom + 4)
+                else:
+                    x = box.left - gap - width if side == "left" else box.right + gap
+                    y = pos
+                    axis = max(first + 4, min(last - 4, y + height / 2))
+                    start = (x + width if side == "left" else x, max(y + 4, min(y + height - 4, axis)))
+                    tip = (box.left - 4 if side == "left" else box.right + 4, axis)
+                yield Box(x, y, x + width, y + height), start, tip
+
+
+def place_pill(box, width, height, preferred, canvas, protected):
+    for pill, start, tip in pill_candidates(box, width, height, preferred):
+        shadow = pill.padded(4)
+        if not canvas.contains(shadow) or any(shadow.overlaps(rect) for rect in protected):
+            continue
+        # Check the painted shaft, halo and arrowhead along the segment instead of
+        # rejecting the entire bounding rectangle of a diagonal arrow.
+        sx, sy = start
+        ex, ey = tip
+        samples = max(1, math.ceil(math.hypot(ex - sx, ey - sy) / 3))
+        arrow = [
+            Box(x - radius, y - radius, x + radius, y + radius)
+            for i in range(samples + 1)
+            for x, y, radius in [(
+                sx + (ex - sx) * i / samples,
+                sy + (ey - sy) * i / samples,
+                8 if samples - i <= 5 else 4,
+            )]
+        ]
+        if all(canvas.contains(part) and not any(part.overlaps(rect) for rect in protected) for part in arrow):
+            return pill, start, tip, [shadow, *arrow]
+    return None
+
+
+def draw_arrow(draw, start, tip):
+    sx, sy = start
+    ex, ey = tip
+    length = math.hypot(ex - sx, ey - sy)
+    ux, uy = (ex - sx) / length, (ey - sy) / length
+    head_length = min(15, length * 0.45)
+    shaft_end = (ex - ux * head_length * 0.72, ey - uy * head_length * 0.72)
+    base_x, base_y = ex - ux * head_length, ey - uy * head_length
+    px, py = -uy, ux
+    draw.line([start, shaft_end], fill=WHITE, width=8)
+    draw.polygon([
+        (ex + ux * 2.5, ey + uy * 2.5),
+        (base_x - ux * 2 + px * 11, base_y - uy * 2 + py * 11),
+        (base_x - ux * 2 - px * 11, base_y - uy * 2 - py * 11),
+    ], fill=WHITE)
+    draw.line([start, shaft_end], fill=RED, width=4)
+    draw.polygon([tip, (base_x + px * 8, base_y + py * 8), (base_x - px * 8, base_y - py * 8)], fill=RED)
+
+
+def draw_annotation(draw, pill, start, tip, label, number, diameter, tag_font, number_font):
+    draw_arrow(draw, start, tip)
+    x, y, right, bottom = pill
+    draw.rounded_rectangle((x + 2, y + 3, right + 2, bottom + 3), radius=10, fill=SHADOW)
+    draw.rounded_rectangle(pill.padded(2), radius=11, fill=WHITE)
+    draw.rounded_rectangle(pill, radius=9, fill=RED)
+    cx = x + 10
+    cy = (y + bottom - diameter) / 2
+    draw.ellipse((cx, cy, cx + diameter, cy + diameter), fill=WHITE)
+    left, top, right, base = draw.textbbox((0, 0), number, font=number_font)
+    draw.text(
+        (cx + (diameter - (right - left)) / 2 - left, cy + (diameter - (base - top)) / 2 - top),
+        number, font=number_font, fill=RED_DARK,
+    )
+    _, top, _, base = draw.textbbox((0, 0), label, font=tag_font)
+    draw.text((cx + diameter + 8, (y + bottom - (base - top)) / 2 - top), label, font=tag_font, fill=WHITE)
+
+
+def settle_frame(page):
+    page.evaluate("""async () => {
+        window.scrollTo({top: 0, behavior: 'instant'});
+        await document.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }""")
+
+
+def capture(page, number, staging, callouts, required=()):
+    page.bring_to_front()
+    fonts = load_fonts()
+    locators = [locator for callout in callouts for locator in callout.targets] + list(required)
+    for locator in locators:
+        expect(locator).to_be_visible()
+    try:
+        settle_frame(page)
+        height = max(VIEWPORT["height"], math.ceil(max(box_for(locator).bottom for locator in locators) + 52))
+        for extension in (0, 96, 192):
+            page.set_viewport_size({"width": VIEWPORT["width"], "height": height + extension})
+            settle_frame(page)
+            canvas = Box(8, 8, VIEWPORT["width"] - 8, height + extension - 8)
+            protected = protected_boxes(page)
+            targets = [bounds([box_for(locator) for locator in item.targets]) for item in callouts]
+            frames = [frame_box(target, canvas, protected) for target in targets]
+            if any(frame is None for frame in frames):
+                continue
+            with Image.open(BytesIO(page.screenshot(animations="disabled"))) as source:
+                image = source.convert("RGBA")
+            draw = ImageDraw.Draw(image)
+            placements = []
+            occupied = []
+            for item, frame in zip(callouts, frames):
+                width, pill_height, diameter = measure_pill(draw, item.label, *fonts)
+                other_frames = [box for box in frames if box is not frame]
+                choice = place_pill(
+                    frame, width, pill_height, item.preferred, canvas, protected + other_frames + occupied,
+                )
+                if choice is None:
+                    break
+                pill, start, tip, area = choice
+                placements.append((pill, start, tip, item.label, diameter))
+                occupied.extend(area)
+            if len(placements) != len(callouts):
+                continue
+            tint = Image.new("RGBA", image.size)
+            tint_draw = ImageDraw.Draw(tint)
+            for frame in frames:
+                tint_draw.rounded_rectangle(frame, radius=8, fill=RED_TINT)
+            image = Image.alpha_composite(image, tint).convert("RGB")
+            draw = ImageDraw.Draw(image, "RGBA")
+            for frame in frames:
+                draw.rounded_rectangle(frame.padded(1), radius=9, outline=WHITE, width=2)
+                draw.rounded_rectangle(frame, radius=8, outline=RED, width=4)
+            for index, (pill, start, tip, label, diameter) in enumerate(placements, 1):
+                draw_annotation(draw, pill, start, tip, label, str(index), diameter, *fonts)
+            image.save(staging / f"paso-{number:02}.png", optimize=True)
+            print(f"Paso {number:02} · {image.width} × {image.height} · {len(placements)} anotaciones")
+            return
+        raise RuntimeError(f"Paso {number:02}: no hay espacio seguro para todas las anotaciones.")
+    finally:
+        page.set_viewport_size(VIEWPORT)
+
+
 
 
 def login(page, origin, profile, user, destination):
@@ -100,11 +335,16 @@ def capture_rehearsal(context, origin, today, staging):
     get = store.get_by_test_id
 
     store.goto(origin + "/afiliar-tienda")
-    capture(store, 1, "RUC de 11 dígitos para afiliar la tienda", "affiliation-ruc-input", staging)
+    capture(store, 1, staging, [
+        Callout("RUC de 11 dígitos", (get("affiliation-ruc-input").locator(".."),), "right"),
+    ])
     login(store, origin, "store", "admin@donjose.pe", "store/clients")
     expect(get(re.compile(r"^client-card-CLI-00[1-7]$"))).to_have_count(7)
     expect(get("client-card-CLI-001")).to_contain_text("143.19")
-    capture(store, 2, "María tiene un pago vencido y Jorge está bloqueado", "client-card-CLI-001", staging)
+    capture(store, 2, staging, [
+        mark(get, "client-card-CLI-001", "María tiene un pago vencido", "bottom"),
+        mark(get, "client-card-CLI-003", "Jorge está bloqueado", "bottom"),
+    ])
     get("clients-filter-CON_ATRASO").click()
     expect(get("client-card-CLI-001")).to_be_visible()
 
@@ -127,7 +367,11 @@ def capture_rehearsal(context, origin, today, staging):
     expect(get("client-mora-bcrp-status")).to_contain_text("supera tope")
     get("client-save-btn").click()
     expect(get("client-form-error")).to_contain_text("tope vigente del BCRP")
-    capture(store, 3, "Corrige las tasas que exceden los topes", "client-mora-bcrp-status", staging)
+    capture(store, 3, staging, [
+        Callout("Ayuda de la tasa", (get("help-btn-client-comp-cap").locator("span"),), "right"),
+        mark(get, "client-comp-bcrp-status", "500% supera el tope", "right"),
+        mark(get, "client-mora-bcrp-status", "36% supera el tope", "right"),
+    ], required=(get("client-rates-section"), get("client-form-error")))
     get("client-comp-value-input").fill("18.50")
     get("client-mora-value-input").fill("3.50")
     get("client-law27291-checkbox").check()
@@ -137,7 +381,9 @@ def capture_rehearsal(context, origin, today, staging):
 
     store.goto(origin + f"/store/clients/{SEED_CLIENT}4/edit")
     expect(get("client-comp-tem-value")).to_contain_text("2.0194542")
-    capture(store, 4, "TNA de Elena, capitalización diaria y TEM", "client-comp-tem-preview", staging)
+    capture(store, 4, staging, [
+        mark(get, "client-comp-tem-preview", "TEM de Elena", "right"),
+    ])
     store.goto(origin + f"/store/clients/{SEED_CLIENT}6/edit")
     expect(get("client-comp-bcrp-status")).to_contain_text("103.14")
     expect(get("client-mora-bcrp-status")).to_contain_text("15.47")
@@ -152,7 +398,9 @@ def capture_rehearsal(context, origin, today, staging):
     get("catalog-status-ACTIVO").click()
     get("catalog-search-input").fill("ELE-002")
     expect(get("catalog-card-ELE-002")).to_contain_text("420.00")
-    capture(store, 5, "Cocina ELE-002: precio al contado y a crédito", "catalog-card-ELE-002", staging)
+    capture(store, 5, staging, [
+        mark(get, "catalog-card-ELE-002", "Precio al contado y a crédito", "right"),
+    ])
     get("catalog-edit-btn-ELE-002").click()
     get("catalog-brand-input").fill("Sin marca")
     get("catalog-provider-input").fill("Distribuidora Norte")
@@ -167,7 +415,9 @@ def capture_rehearsal(context, origin, today, staging):
     get("pos-add-product-ELE-003").click()
     get("pos-cart-inc-ELE-003").click()
     expect(get("pos-validation-rejected")).to_be_visible()
-    capture(store, 6, "Dos frigobares superan la línea disponible de Carlos", "pos-validation-rejected", staging)
+    capture(store, 6, staging, [
+        mark(get, "pos-validation-rejected", "Excede la línea de Carlos", "left"),
+    ])
     get("pos-cart-dec-ELE-003").click()
     expect(get("pos-validation-ok")).to_be_visible()
     get("pos-client-select").select_option(SEED_CLIENT + "3")
@@ -184,11 +434,34 @@ def capture_rehearsal(context, origin, today, staging):
     installments.select_option(third.get_attribute("value"))
     get("pos-grace-toggle").check()
     get("pos-audit-schedule-toggle").click()
-    expect(get("pos-audit-tem")).to_contain_text("2.0194542")
-    if today in REFERENCE_DATES:
-        expect(get("pos-audit-tcea")).to_contain_text("26.7691901")
-        expect(get("pos-audit-schedule-table")).to_contain_text("63.49")
-    capture(store, 7, "Gracia total y auditoría del cronograma francés", "pos-installment-audit-summary", staging)
+    summary = get("pos-installment-audit-summary")
+    schedule = get("pos-audit-schedule-table")
+    rows = schedule.locator("tbody tr").filter(has_text=re.compile(r"Cuota [123]"))
+    expect(summary).to_contain_text("25 días")
+    expect(summary).to_contain_text(re.compile(r"S/\s*183\.02"))
+    expect(get("pos-audit-tem")).to_have_text(re.compile(r"^\s*2\.0194542\s*%\s*$"))
+    expect(get("pos-audit-tcea")).to_have_text(re.compile(r"^\s*26\.7691901\s*%\s*$"))
+    expect(rows).to_have_count(3)
+    for row in rows.all():
+        expect(row.locator('[data-label="Importe"]')).to_have_text(re.compile(r"^\s*S/\s*63\.49\s*$"))
+    expect(rows.last.locator('[data-label="Saldo"]')).to_have_text(re.compile(r"^\s*S/\s*0\.00\s*$"))
+    # Give the existing responsive table enough space to render all six columns.
+    layout = store.add_style_tag(content="""
+        #main-content:has(#pos-cart-panel) { max-width: none; }
+        #main-content .grid:has(> section > #pos-cart-panel) {
+            grid-template-columns: minmax(0, 1fr) 704px;
+        }
+        #main-content .grid:has(> section > #pos-cart-panel) > section {
+            grid-column: auto;
+        }
+    """)
+    try:
+        capture(store, 7, staging, [
+            mark(get, "pos-product-list", "Canasta de Elena", "bottom"),
+            mark(get, "pos-installment-audit-summary", "Auditoría y cronograma", "left"),
+        ], required=(get("pos-client-select"), get("pos-cart-panel"), schedule))
+    finally:
+        layout.evaluate("(style) => style.remove()")
     get("pos-submit-btn").click()
     expect(get("pos-purchase-success")).to_contain_text("REC-9106")
 
@@ -197,7 +470,9 @@ def capture_rehearsal(context, origin, today, staging):
     get("pos-product-search-input").fill("ELE-001")
     get("pos-add-product-ELE-001").click()
     get("pos-modality-single").click()
-    capture(store, 8, "Pago único de la licuadora de Carlos", "pos-single-payment-audit", staging)
+    capture(store, 8, staging, [
+        mark(get, "pos-single-payment-audit", "Pago único de Carlos", "left"),
+    ])
     get("pos-submit-btn").click()
     expect(get("pos-purchase-success")).to_contain_text("REC-9107")
 
@@ -212,7 +487,9 @@ def capture_rehearsal(context, origin, today, staging):
         get("cutoff-row-CLI-005").click()
     expect(get("cutoff-detail-total")).to_contain_text("128.14")
     expect(get("cutoff-detail-card")).to_contain_text((cutoff + timedelta(days=10)).strftime("%d/%m/%Y"))
-    capture(store, 9, "Corte cerrado de Luis: S/ 128.14", "cutoff-detail-rates", staging)
+    capture(store, 9, staging, [
+        mark(get, "cutoff-detail-total", "Total del corte de Luis", "bottom"),
+    ], required=(get("cutoff-detail-rates"),))
     select_cycle(get("cutoffs-cycle-select"), today - timedelta(days=16))
     get("cutoff-row-CLI-001").click()
     expect(get("cutoff-detail-total")).to_contain_text("143.19")
@@ -220,13 +497,17 @@ def capture_rehearsal(context, origin, today, staging):
     store.goto(origin + "/store/accounts")
     get("account-client-select").select_option(SEED_CLIENT + "1")
     expect(get("account-total-due")).to_contain_text("143.19")
-    capture(store, 10, "Estado de cuenta de María: exigible hoy", "account-total-due", staging)
+    capture(store, 10, staging, [
+        Callout("Exigible hoy de María", (get("account-total-due").locator(".."),), "top"),
+    ])
     store.goto(origin + f"/store/accounts/{SEED_CLIENT}6")
     expect(get("account-client-select")).to_have_value(SEED_CLIENT + "6")
 
     login(maria, origin, "client", "maria.mendoza", "client/account")
     expect(maria.get_by_test_id("client-total-due")).to_contain_text("143.19")
-    capture(maria, 11, "El mismo importe en la sesión de María", "client-due-today-card", staging)
+    capture(maria, 11, staging, [
+        mark(maria.get_by_test_id, "client-due-today-card", "Exigible en la sesión de María", "bottom"),
+    ])
     maria.goto(origin + "/client/purchases")
     expect(maria.get_by_test_id("client-purchases-list")).to_be_visible()
     maria.goto(origin + "/client/payments")
@@ -236,7 +517,9 @@ def capture_rehearsal(context, origin, today, staging):
     get("collections-method-YAPE_PLIN").click()
     get("collections-operation-input").fill("OP-778219")
     expect(get("collections-imputation-card")).to_contain_text("138.03")
-    capture(store, 12, "Imputación del pago: mora, compensatorio y capital", "collections-imputation-card", staging)
+    capture(store, 12, staging, [
+        mark(get, "collections-imputation-card", "Mora, compensatorio y capital", "left"),
+    ])
     get("collections-submit-btn").click()
     expect(get("collections-receipt-card")).to_be_visible()
     maria.goto(origin + "/client/account")
@@ -253,10 +536,14 @@ def capture_rehearsal(context, origin, today, staging):
     settle_purchase(store, "REC-9105", "OP-884310")
     select_collection_client(store, origin, "2", "41526374")
     carlos = get(re.compile(r"^collections-early-option-")).filter(has_text="REC-9107")
-    expect(carlos.get_by_test_id("collections-early-zero-days-badge")).to_be_visible()
+    interest = carlos.get_by_test_id("collections-early-zero-days-badge")
+    payment_date = get("collections-payment-date-input")
+    expect(interest).to_contain_text(re.compile(r"0 días\s*=\s*S/\s*0\.00 interés"))
     expect(carlos).to_contain_text("240.00")
-    capture(store, 13, "Prepago de Carlos el mismo día: S/ 240.00 e interés cero",
-            carlos.get_attribute("data-testid"), staging)
+    expect(payment_date).to_have_value(today.isoformat())
+    capture(store, 13, staging, [
+        Callout("Prepago de Carlos el mismo día", (carlos,), "bottom"),
+    ], required=(interest, payment_date))
     settle_purchase(store, "REC-9107")
 
     store.goto(origin + "/store/simulator")
@@ -272,31 +559,66 @@ def capture_rehearsal(context, origin, today, staging):
     expect(get("simulator-calculate-btn")).to_be_enabled()
     expect(get("simulator-schedule-list")).to_contain_text("Cronograma")
     expect(get("simulator-condition-summary")).to_contain_text("43.3071610")
-    capture(store, 14, "S/ 500.00 en tres cuotas sin gracia", "simulator-condition-summary", staging)
+    capture(store, 14, staging, [
+        mark(get, "simulator-schedule-list", "Tres cuotas sin gracia", "bottom"),
+    ])
 
     login(admin, origin, "admin", "admin@credi.pe", "admin/stores")
     expect(admin.get_by_test_id("stores-list")).to_contain_text(re.compile(r"Don Jos[eé]"))
     admin.goto(origin + "/admin/users")
     expect(admin.get_by_test_id("users-search-input")).to_be_visible()
     admin.goto(origin + "/admin/rate-caps")
-    capture(admin, 15, "Topes BCRP para PEN y USD por vigencia", "rate-caps-list", staging)
+    admin_get = admin.get_by_test_id
+    cards = [
+        tuple(admin_get(f"rate-cap-card-{currency}-{kind}").first
+              for kind in ("COMPENSATORIA", "MORATORIA"))
+        for currency in ("PEN", "USD")
+    ]
+    capture(admin, 15, staging, [
+        Callout(f"Topes vigentes en {currency}", pair, "top")
+        for currency, pair in zip(("PEN", "USD"), cards)
+    ])
     admin.goto(origin + "/admin/audit")
-    admin.get_by_test_id("audit-from-input").fill(today.isoformat())
-    admin.get_by_test_id("audit-filter-btn").click()
-    capture(admin, 16, "Bitácora de las operaciones del día", "audit-list", staging)
+    audit_date = admin_get("audit-from-input")
+    audit_date.fill(today.isoformat())
+    admin_get("audit-action-input").fill("PAGO_ANTICIPADO")
+    with admin.expect_response(lambda response: (
+        urlparse(response.url).path == "/api/admin/audit"
+        and parse_qs(urlparse(response.url).query).get("from") == [today.isoformat()]
+        and parse_qs(urlparse(response.url).query).get("action") == ["PAGO_ANTICIPADO"]
+    )) as filtered:
+        admin_get("audit-filter-btn").click()
+    if not filtered.value.ok:
+        raise RuntimeError(f"La consulta de bitácora respondió HTTP {filtered.value.status}.")
+    entries = admin_get(re.compile(r"^audit-row-"))
+    payments = entries.filter(has_text="PAGO_ANTICIPADO")
+    carlos_payment = payments.filter(has_text="CLI-002")
+    elena_payment = payments.filter(has_text="CLI-004")
+    for entry in (carlos_payment, elena_payment):
+        expect(entry).to_contain_text(today.strftime("%d/%m/%Y"))
+    capture(admin, 16, staging, [
+        Callout("Filtros de la bitácora", (audit_date.locator(".."),), "top"),
+        Callout("Prepago de Carlos", (carlos_payment,), "bottom"),
+    ], required=(elena_payment,))
 
 
 def publish(staging, folders):
     images = sorted(staging.glob("paso-*.png"))
-    if len(images) != 16:
-        raise RuntimeError(f"Se esperaban 16 capturas y se obtuvieron {len(images)}")
+    if [image.name for image in images] != [f"paso-{step:02}.png" for step in range(1, 17)]:
+        raise RuntimeError("Se requieren las capturas consecutivas de paso-01.png a paso-16.png.")
     for image in images:
         with Image.open(image) as source:
+            if source.format != "PNG":
+                raise RuntimeError(f"Formato inesperado de {image.name}.")
             source.verify()
     for folder in folders:
         folder.mkdir(parents=True, exist_ok=True)
         for image in images:
-            (folder / image.name).write_bytes(image.read_bytes())
+            target = folder / image.name
+            content = image.read_bytes()
+            target.write_bytes(content)
+            if sha256(target.read_bytes()).digest() != sha256(content).digest():
+                raise RuntimeError(f"La copia de {target} no coincide con la captura generada.")
 
 
 def verify_console(context, origin, today):
@@ -326,8 +648,14 @@ def verify_console(context, origin, today):
         get(f"demo-list-item-{step}").click()
         expect(get("demo-step-counter")).to_have_text(f"Paso {step} de 16")
         thumbnail = get("demo-guide-thumb")
-        expect(thumbnail).to_have_attribute("src", f"/assets/demo/steps/paso-{step:02}.png")
+        asset = f"/assets/demo/steps/paso-{step:02}.png"
+        expect(thumbnail).to_have_attribute("src", asset)
         thumbnail.evaluate("(img) => img.decode()")
+        expected_hash = sha256((FRONTEND / "public" / asset.lstrip("/")).read_bytes()).hexdigest()
+        response = context.request.get(f"{origin}{asset}?guide={expected_hash[:12]}")
+        assert response.status == 200, f"{asset}: HTTP {response.status}"
+        assert response.headers.get("content-type", "").startswith("image/png"), asset
+        assert sha256(response.body()).hexdigest() == expected_hash, f"{asset}: imagen desactualizada"
         if step == 9:
             cutoff = resolve_luis_cutoff(today)
             due = cutoff + timedelta(days=10)
@@ -364,8 +692,8 @@ def main():
         if urlparse(url).hostname not in {"localhost", "127.0.0.1", "::1"}:
             parser.error("El ensayo con escrituras requiere Docker local.")
     with sync_playwright() as playwright, TemporaryDirectory() as temporary:
-        browser = playwright.chromium.launch()
-        context = browser.new_context(viewport={"width": 1440, "height": 900}, timezone_id="America/Lima")
+        browser = playwright.chromium.launch(args=["--lang=es-PE"])
+        context = browser.new_context(viewport=VIEWPORT, locale="es-PE", timezone_id="America/Lima")
         health_origin = args.url if args.verify_only else args.api_url
         health = context.request.get(f"{health_origin}/api/health", timeout=75_000)
         expect(health).to_be_ok()

@@ -6,22 +6,22 @@ Lee el **Guion hablado** como apoyo. Antes de cada cálculo, consulta la tarjeta
 
 | Paso | Tiempo | En pantalla |
 |---|---|---|
-| 1 | 00:00–01:00 | Preséntate por tu nombre. Señala Tienda, Cliente y Admin. en `/login`. Abre `/afiliar-tienda`, muestra el RUC de 11 dígitos y vuelve al login para entrar en Bodega Don José. |
-| 2 | 01:00–02:15 | En Clientes señala a María Mendoza, Jorge Benítez, Elena Vargas, Luis Paredes, Carlos Ramos, Patricia Salazar y Miguel Castillo. María tiene S/ 143.19 exigibles y cinco días de atraso. Patricia está en USD. Prueba **Con atraso** y señala el bloqueo de Jorge. |
-| 3 | 02:15–03:45 | En Nuevo cliente, abre los botones de ayuda. Usa Celia Torres, DNI 70000008, teléfono 900000008 y usuario `celia.demo08`. Demuestra los mensajes de tope con 500% compensatorio y 36% moratorio, corrige a 18.50% y 3.50% y acepta la Ley 27291. Guarda con moneda PEN, línea de S/ 500.00 y hasta tres cuotas. Vuelve a la lista para mostrar `CLI-008` y mantener privada la clave temporal. |
-| 4 | 03:45–04:45 | En Editar cliente, deja abiertas las tasas de Elena. Lee la conversión nominal diaria. En la ficha de Patricia muestra USD y los topes del periodo. |
-| 5 | 04:45–06:00 | En Catálogo, pasa de página y recorre Activos, Agotados, Dados de baja y Todos. Señala `BEB-003`. Busca la cocina `ELE-002`, muestra S/ 395.00 al contado y S/ 420.00 a crédito. Completa Marca como **Sin marca**, actualiza el proveedor a **Distribuidora Norte** y guarda. |
-| 6 | 06:00–07:15 | En Vender, intenta agregar `BEB-003`, agotado. Con Carlos, agrega dos `ELE-003` y muestra S/ 1,080.00 frente a su línea de S/ 800.00. Corrige con **−** y **+**. Selecciona a Jorge y señala el motivo del bloqueo. Deja vacío el carrito para Elena. |
-| 7 | 07:15–09:00 | Vende `CAN-001` a Elena por S/ 180.00 en tres cuotas con gracia total. Abre la auditoría financiera y el cronograma, lee las cifras y registra la compra. Muestra `REC-9106`. |
-| 8 | 09:00–10:15 | Vende `ELE-001` a Carlos en Pago único de fin de mes por S/ 240.00 de capital. Deja anotado `REC-9107`. |
-| 9 | 10:15–11:30 | En Listas al corte, elige el corte y pago de Luis que indica la consola. Genera las listas y abre `CLI-005`. Señala capital S/ 127.10 más interés S/ 1.04, total S/ 128.14. Abre luego el corte de María y muestra S/ 142.78 emitidos frente a S/ 143.19 de hoy. |
-| 10 | 11:30–12:45 | En Cuentas, muestra a María, S/ 143.19 exigibles, S/ 128.61 por vencer y las cuatro líneas del desglose. Señala PDF y WhatsApp. Abre el detalle de Patricia para ver USD. |
-| 11 | 12:45–14:00 | En la segunda pestaña entra como María. Recorre **Mi cuenta**, **Mis compras** y **Mis pagos**. |
-| 12 | 14:00–15:30 | En Cobrar, selecciona a María y registra S/ 143.19 con Yape `OP-778219`. Muestra el voucher y explica imputación y compensatorio de atraso. Vuelve a María, recarga **Mi cuenta** para mostrar S/ 0.00 y abre el recibo en **Mis pagos**. |
-| 13 | 15:30–17:00 | En Cobrar, liquida a Elena el ticket `REC-9105` con Plin `OP-884310`. Selecciona a Carlos y liquida `REC-9107` por S/ 240.00. Señala el indicador de cero días y S/ 0.00 de interés. |
-| 14 | 17:00–18:00 | En Simulador, elige cálculo libre, S/ 500.00, tres cuotas y sin gracia. Ingresa TNA 36% con capitalización diaria. Revisa TEA 43.3071610%, el cronograma francés y el saldo final. |
-| 15 | 18:00–19:15 | Abre una tercera pestaña, entra como Admin. y recorre **Bodegas**, **Usuarios** y **Topes BCRP** en ambas monedas. |
-| 16 | 19:15–20:00 | En Bitácora, filtra por la fecha de hoy y señala quién hizo cada operación. Ubica **Mi perfil**, **Cambiar clave** y **Ayuda**. Muestra el formulario de cambio de clave sin enviarlo y vuelve a la auditoría para cerrar. |
+| 1 | 00:00-01:00 | Preséntate por tu nombre. Señala Tienda, Cliente y Admin. en `/login`. Abre `/afiliar-tienda`, muestra el RUC de 11 dígitos y vuelve al login para entrar en Bodega Don José. |
+| 2 | 01:00-02:15 | En Clientes señala a María Mendoza, Jorge Benítez, Elena Vargas, Luis Paredes, Carlos Ramos, Patricia Salazar y Miguel Castillo. María tiene S/ 143.19 exigibles y cinco días de atraso. Patricia está en USD. Prueba **Con atraso** y señala el bloqueo de Jorge. |
+| 3 | 02:15-03:45 | En Nuevo cliente, abre los botones de ayuda. Usa Celia Torres, DNI 70000008, teléfono 900000008 y usuario `celia.demo08`. Demuestra los mensajes de tope con 500% compensatorio y 36% moratorio, corrige a 18.50% y 3.50% y acepta la Ley 27291. Guarda con moneda PEN, línea de S/ 500.00 y hasta tres cuotas. Vuelve a la lista para mostrar `CLI-008` y mantener privada la clave temporal. |
+| 4 | 03:45-04:45 | En Editar cliente, deja abiertas las tasas de Elena. Lee la conversión nominal diaria. En la ficha de Patricia muestra USD y los topes del periodo. |
+| 5 | 04:45-06:00 | En Catálogo, pasa de página y recorre Activos, Agotados, Dados de baja y Todos. Señala `BEB-003`. Busca la cocina `ELE-002`, muestra S/ 395.00 al contado y S/ 420.00 a crédito. Completa Marca como **Sin marca**, actualiza el proveedor a **Distribuidora Norte** y guarda. |
+| 6 | 06:00-07:15 | En Vender, intenta agregar `BEB-003`, agotado. Con Carlos, agrega dos `ELE-003` y muestra S/ 1,080.00 frente a su línea de S/ 800.00. Corrige con **-** y **+**. Selecciona a Jorge y señala el motivo del bloqueo. Deja vacío el carrito para Elena. |
+| 7 | 07:15-09:00 | Vende `CAN-001` a Elena por S/ 180.00 en tres cuotas con gracia total. Abre la auditoría financiera y el cronograma, lee las cifras y registra la compra. Muestra `REC-9106`. |
+| 8 | 09:00-10:15 | Vende `ELE-001` a Carlos en Pago único de fin de mes por S/ 240.00 de capital. Deja anotado `REC-9107`. |
+| 9 | 10:15-11:30 | En Listas al corte, elige el corte y pago de Luis que indica la consola. Genera las listas y abre `CLI-005`. Señala capital S/ 127.10 más interés S/ 1.04, total S/ 128.14. Abre luego el corte de María y muestra S/ 142.78 emitidos frente a S/ 143.19 de hoy. |
+| 10 | 11:30-12:45 | En Cuentas, muestra a María, S/ 143.19 exigibles, S/ 128.61 por vencer y las cuatro líneas del desglose. Señala PDF y WhatsApp. Abre el detalle de Patricia para ver USD. |
+| 11 | 12:45-14:00 | En la segunda pestaña entra como María. Recorre **Mi cuenta**, **Mis compras** y **Mis pagos**. |
+| 12 | 14:00-15:30 | En Cobrar, selecciona a María y registra S/ 143.19 con Yape `OP-778219`. Muestra el voucher y explica imputación y compensatorio de atraso. Vuelve a María, recarga **Mi cuenta** para mostrar S/ 0.00 y abre el recibo en **Mis pagos**. |
+| 13 | 15:30-17:00 | En Cobrar, liquida a Elena el ticket `REC-9105` con Plin `OP-884310`. Selecciona a Carlos y liquida `REC-9107` por S/ 240.00. Señala el indicador de cero días y S/ 0.00 de interés. |
+| 14 | 17:00-18:00 | En Simulador, elige cálculo libre, S/ 500.00, tres cuotas y sin gracia. Ingresa TNA 36% con capitalización diaria. Revisa TEA 43.3071610%, el cronograma francés y el saldo final. |
+| 15 | 18:00-19:15 | Abre una tercera pestaña, entra como Admin. y recorre **Bodegas**, **Usuarios** y **Topes BCRP** en ambas monedas. |
+| 16 | 19:15-20:00 | En Bitácora, filtra por la fecha de hoy y señala quién hizo cada operación. Ubica **Mi perfil**, **Cambiar clave** y **Ayuda**. Muestra el formulario de cambio de clave sin enviarlo y vuelve a la auditoría para cerrar. |
 
 ## Qué dictar al profesor
 
