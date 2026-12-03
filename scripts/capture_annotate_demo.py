@@ -651,11 +651,16 @@ def verify_console(context, origin, today):
         asset = f"/assets/demo/steps/paso-{step:02}.png"
         expect(thumbnail).to_have_attribute("src", asset)
         thumbnail.evaluate("(img) => img.decode()")
-        expected_hash = sha256((FRONTEND / "public" / asset.lstrip("/")).read_bytes()).hexdigest()
-        response = context.request.get(f"{origin}{asset}?guide={expected_hash[:12]}")
+        response = context.request.get(f"{origin}{asset}", headers={"Accept": "image/png"})
         assert response.status == 200, f"{asset}: HTTP {response.status}"
         assert response.headers.get("content-type", "").startswith("image/png"), asset
-        assert sha256(response.body()).hexdigest() == expected_hash, f"{asset}: imagen desactualizada"
+        local_file = FRONTEND / "public" / asset.lstrip("/")
+        # The CDN may recompress the PNG without changing its pixels.
+        with Image.open(local_file) as expected, Image.open(BytesIO(response.body())) as served:
+            assert served.size == expected.size, f"{asset}: dimensiones desactualizadas"
+            assert served.convert("RGBA").tobytes() == expected.convert("RGBA").tobytes(), (
+                f"{asset}: imagen desactualizada"
+            )
         if step == 9:
             cutoff = resolve_luis_cutoff(today)
             due = cutoff + timedelta(days=10)
@@ -676,7 +681,8 @@ def verify_console(context, origin, today):
         assert target.evaluate("(element) => element.getBoundingClientRect().top < innerHeight")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Desbordamiento horizontal"
     assert not errors, "Errores de navegador o servidor: " + repr(errors)
-    print("Playwright: 16 imágenes, reloj real, fecha de Luis, foco, reflujo y movimiento reducido.")
+    print("Playwright: 16 PNG con HTTP 200 y píxeles idénticos, reloj real, fecha de Luis, "
+          "foco, reflujo y movimiento reducido.")
 
 
 def main():
