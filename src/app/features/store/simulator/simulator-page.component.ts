@@ -396,7 +396,9 @@ const DAYS_1_TO_30 = Array.from({ length: 30 }, (_, index) => index + 1);
                     </p>
                   </div>
                   <div class="rounded-[10px] border border-border bg-paper p-3">
-                    <p class="text-[11px] font-medium text-muted">P' tras la gracia</p>
+                    <p class="text-[11px] font-medium text-muted">
+                      {{ applyGracePeriod() ? "P' tras la gracia" : 'Capital inicial' }}
+                    </p>
                     <p
                       data-testid="simulator-capitalized-principal"
                       class="text-sm font-extrabold text-ink tabular-nums mt-0.5"

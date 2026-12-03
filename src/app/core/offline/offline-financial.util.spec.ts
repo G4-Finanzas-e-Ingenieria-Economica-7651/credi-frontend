@@ -205,6 +205,11 @@ describe('offline-financial.util', () => {
         ratePeriod: 'ANUAL' as const,
         rateDecimal: 0.0616778118,
       });
+      const binaryQuote = simulateOfflineFinancialPlan({
+        ...base,
+        ratePeriod: 'ANUAL' as const,
+        rateDecimal: 0.06167781186449828,
+      });
 
       // Assert
       for (const plan of [monthly, annual]) {
@@ -212,9 +217,11 @@ describe('offline-financial.util', () => {
         expect(plan.schedule[2].payment).toBe(168.68);
         expect(plan.totalPayable).toBe(506.02);
       }
-      expect(below.schedule[0].interest).toBe(2.50);
-      expect(below.schedule[2].payment).toBe(168.67);
-      expect(below.totalPayable).toBe(506.01);
+      for (const plan of [below, binaryQuote]) {
+        expect(plan.schedule[0].interest).toBe(2.50);
+        expect(plan.schedule[2].payment).toBe(168.67);
+        expect(plan.totalPayable).toBe(506.01);
+      }
     });
 
     it('should compute TCEA from dated cash flows (180.00, 3 x 63.49) as 0.2676919', () => {

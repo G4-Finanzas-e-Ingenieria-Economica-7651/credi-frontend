@@ -355,6 +355,9 @@ describe('SimulatorPageComponent', () => {
       );
       expect(graceDaysText).toContain('0 dias (sin gracia)');
       expect(graceRowEl).toBeNull();
+      const principalCard = (fixture.nativeElement as HTMLElement)
+        .querySelector('[data-testid="simulator-capitalized-principal"]')?.parentElement;
+      expect(principalCard?.textContent).toContain('Capital inicial');
       expect(row1Text).toContain('41.15');
       expect(row2Text).toContain('41.15');
       expect(row3Text).toContain('41.14');
