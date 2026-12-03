@@ -1,17 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ApiErrorPayload, CurrencyCode, RatePeriod, RateType } from '../models/domain.models';
+import { ApiErrorPayload, CurrencyCode } from '../models/domain.models';
+import { FinancialDecimal, rateFraction } from './financial-decimal';
 
-/**
- * Maps rate period enums to commercial day counts (360-day year, 30-day month).
- */
-const PERIOD_DAYS: Record<RatePeriod, number> = {
-  DIARIA: 1,
-  QUINCENAL: 15,
-  MENSUAL: 30,
-  TRIMESTRAL: 90,
-  SEMESTRAL: 180,
-  ANUAL: 360,
-};
+export { computePreviewRates } from './financial-decimal';
 
 /**
  * Default local product fallback photograph served from public/assets/products.
@@ -71,10 +62,7 @@ export function formatRatePercent(
  * @returns Decimal representation expected by backend BigDecimal endpoints.
  */
 export function toDecimalRate(percentValue: number): number {
-  if (!Number.isFinite(percentValue)) {
-    return 0;
-  }
-  return Number((percentValue / 100).toFixed(10));
+  return rateFraction(percentValue);
 }
 
 /**
@@ -87,7 +75,7 @@ export function toPercentRate(decimalValue: number | null | undefined): number {
   if (decimalValue === null || decimalValue === undefined || !Number.isFinite(decimalValue)) {
     return 0;
   }
-  return Number((decimalValue * 100).toFixed(7));
+  return new FinancialDecimal(decimalValue).times(100).toNumber();
 }
 
 /**
@@ -121,46 +109,6 @@ export function formatDateTimeDDMMYYYY(isoValue: string | null | undefined): str
   const dateFormatted = formatDateDDMMYYYY(isoValue);
   const timeMatch = /T(\d{2}:\d{2})/.exec(isoValue);
   return timeMatch ? `${dateFormatted} ${timeMatch[1]}` : dateFormatted;
-}
-
-/**
- * Computes client-side preview effective rates under Peruvian 360/30 commercial convention.
- * Authoritative financial calculations remain enforced on the Java backend BigDecimal engine.
- *
- * @param type Rate nature ('EFECTIVA' or 'NOMINAL').
- * @param period Reference period of the input rate.
- * @param percentValue Rate percentage entered by the user (e.g. 18.5 for 18.50%).
- * @param capitalizationDays Capitalization period in days when type is 'NOMINAL'.
- * @returns Equivalent daily (TED), monthly (TEM), and annual (TEA) decimal rates.
- */
-export function computePreviewRates(
-  type: RateType,
-  period: RatePeriod,
-  percentValue: number,
-  capitalizationDays?: number | null,
-): { ted: number; tem: number; tea: number } {
-  const rate = toDecimalRate(percentValue);
-  if (rate <= 0) {
-    return { ted: 0, tem: 0, tea: 0 };
-  }
-
-  const periodDays = PERIOD_DAYS[period];
-  let ted: number;
-  let tea: number;
-
-  if (type === 'EFECTIVA') {
-    tea = Math.pow(1 + rate, 360 / periodDays) - 1;
-    ted = Math.pow(1 + tea, 1 / 360) - 1;
-  } else {
-    const capDays = capitalizationDays && capitalizationDays > 0 ? capitalizationDays : 1;
-    const subPeriods = periodDays / capDays;
-    const ratePerCap = rate / subPeriods;
-    ted = Math.pow(1 + ratePerCap, 1 / capDays) - 1;
-    tea = Math.pow(1 + ted, 360) - 1;
-  }
-
-  const tem = Math.pow(1 + tea, 30 / 360) - 1;
-  return { ted, tem, tea };
 }
 
 /**

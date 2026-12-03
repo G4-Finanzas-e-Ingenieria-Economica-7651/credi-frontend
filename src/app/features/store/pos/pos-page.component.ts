@@ -692,7 +692,7 @@ const POS_DRAFT_STORAGE_KEY = 'credi_pos_draft_v1';
                         <div class="rounded-[8px] border border-border bg-white p-2.5">
                           <p class="text-[11px] text-muted">TEM (7 decimales)</p>
                           <p data-testid="pos-audit-tem" class="font-bold text-ink mt-0.5">
-                            {{ formatRateDecimals(sim.tem, 7) }}
+                            {{ sim.displayRates ? sim.displayRates.tem + ' %' : formatRateDecimals(sim.tem, 7) }}
                           </p>
                         </div>
                         <div class="rounded-[8px] border border-border bg-white p-2.5">
@@ -713,7 +713,7 @@ const POS_DRAFT_STORAGE_KEY = 'credi_pos_draft_v1';
                         <div class="rounded-[8px] border border-border bg-white p-2.5">
                           <p class="text-[11px] text-muted">TCEA (sin comisiones)</p>
                           <p data-testid="pos-audit-tcea" class="font-bold text-ink mt-0.5">
-                            {{ formatRateDecimals(effectiveTceaDecimal(sim), 7) }}
+                            {{ sim.displayRates ? sim.displayRates.tcea + ' %' : formatRateDecimals(effectiveTceaDecimal(sim), 7) }}
                           </p>
                         </div>
                       </div>

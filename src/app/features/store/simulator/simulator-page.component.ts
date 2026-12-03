@@ -114,7 +114,7 @@ const DAYS_1_TO_30 = Array.from({ length: 30 }, (_, index) => index + 1);
                   }
                 </select>
                 <p class="text-xs text-muted mt-1 tabular-nums" data-testid="simulator-condition-summary">
-                  TEA {{ formatRate(effectiveCompTea(), selectedClientId() === 'CUSTOM' ? 7 : 2) }} · corte día {{ padDay(activeCutoffDay()) }}
+                  TEA {{ effectiveCompTeaLabel() }} · corte día {{ padDay(activeCutoffDay()) }}
                   · pago día {{ padDay(activePaymentDay()) }}.
                 </p>
               </div>
@@ -309,6 +309,7 @@ const DAYS_1_TO_30 = Array.from({ length: 30 }, (_, index) => index + 1);
                 <input
                   id="sim-date"
                   type="datetime-local"
+                  step="1"
                   [ngModel]="purchaseDateTime()"
                   (ngModelChange)="onPurchaseDateChange($event)"
                   data-testid="simulator-date-input"
@@ -382,7 +383,7 @@ const DAYS_1_TO_30 = Array.from({ length: 30 }, (_, index) => index + 1);
                       data-testid="simulator-tem"
                       class="text-sm font-extrabold text-ink tabular-nums mt-0.5"
                     >
-                      {{ formatRate(res.tem, 7) }}
+                      {{ simRateLabel(res, 'tem') }}
                     </p>
                   </div>
                   <div class="rounded-[10px] border border-border bg-paper p-3">
@@ -391,7 +392,7 @@ const DAYS_1_TO_30 = Array.from({ length: 30 }, (_, index) => index + 1);
                       data-testid="simulator-tcea"
                       class="text-sm font-extrabold text-ink tabular-nums mt-0.5"
                     >
-                      {{ formatRate(tceaOf(res), 7) }}
+                      {{ simRateLabel(res, 'tcea') }}
                     </p>
                   </div>
                   <div class="rounded-[10px] border border-border bg-paper p-3">
@@ -611,7 +612,7 @@ export class SimulatorPageComponent implements OnInit {
 
   /** Purchase timestamp string formatted for datetime-local input. */
   public readonly purchaseDateTime = signal<string>(
-    this.operationalClock.nowLocalInputValue().slice(0, 16),
+    this.operationalClock.nowLocalInputValue(),
   );
 
   /** Whether cycle grace days up to the cycle payment date should be capitalized. */
@@ -709,28 +710,35 @@ export class SimulatorPageComponent implements OnInit {
   /** Active maximum installment limit. */
   public readonly activeMaxInstallments = computed<number>(() => {
     if (this.usingOverrideParams() || !this.selectedClient()) {
-      return Math.max(2, this.customMaxInstallments());
+      return Math.max(1, this.customMaxInstallments());
     }
-    return Math.max(2, this.selectedClient()?.maxInstallments ?? 3);
+    return Math.max(1, this.selectedClient()?.maxInstallments ?? 3);
   });
 
-  /** Available installment dropdown options (2..activeMaxInstallments). */
+  /** Available simulation installments, including a single French-method payment. */
   public readonly installmentOptions = computed(() => {
     const max = this.activeMaxInstallments();
-    return Array.from({ length: max - 1 }, (_, index) => index + 2);
+    return Array.from({ length: max }, (_, index) => index + 1);
   });
 
-  /** Effective annual compensatory rate decimal for header summary. */
-  public readonly effectiveCompTea = computed(() => {
-    if (this.usingOverrideParams() || !this.selectedClient()) {
+  /** Effective annual compensatory rate for the active credit terms. */
+  public readonly effectiveCompTeaLabel = computed(() => {
+    const client = this.selectedClient();
+    if (this.usingOverrideParams() || !client) {
       return computePreviewRates(
         this.customRateType(),
         this.customRatePeriod(),
         Number(this.customRatePercent()),
         this.customRateType() === 'NOMINAL' ? this.customCapDays() ?? 1 : null,
-      ).tea;
+      ).displayRates.tea + ' %';
     }
-    return this.selectedClient()?.compAnnualEffectiveRateDecimal ?? 0.185;
+    const detail = this.selectedClientDetail();
+    if (detail?.id === client.id) {
+      const cond = detail.creditCondition;
+      return computePreviewRates(cond.compRateType, cond.compRatePeriod, toPercentRate(cond.compRateDecimal),
+        cond.compCapDays).displayRates.tea + ' %';
+    }
+    return formatRatePercent(client.compAnnualEffectiveRateDecimal);
   });
 
   /** Live billing cycle preview for the selected purchase date and time. */
@@ -774,7 +782,7 @@ export class SimulatorPageComponent implements OnInit {
     effect(() => {
       const version = this.operationalClock.syncVersion();
       if (version > 0 && !this.dateTouchedByUser) {
-        this.purchaseDateTime.set(this.operationalClock.nowLocalInputValue().slice(0, 16));
+        this.purchaseDateTime.set(this.operationalClock.nowLocalInputValue());
         if (this.clientsState() === 'ready') {
           this.runSimulation();
         }
@@ -785,7 +793,7 @@ export class SimulatorPageComponent implements OnInit {
   /** Whether the confirm-to-POS action should be displayed. */
   public readonly canConfirmToPos = computed(() => {
     const client = this.selectedClient();
-    return Boolean(client) && client?.status === 'ACTIVO' && !this.exceedsAvailable();
+    return client?.status === 'ACTIVO' && this.installments() >= 2 && !this.exceedsAvailable();
   });
 
   /**
@@ -834,7 +842,7 @@ export class SimulatorPageComponent implements OnInit {
     this.usingOverrideParams.set(false);
     const client = this.clients().find((c) => c.id === clientId);
     if (client) {
-      const max = Math.max(2, client.maxInstallments);
+      const max = Math.max(1, client.maxInstallments);
       if (this.installments() > max) {
         this.installments.set(max);
       }
@@ -891,7 +899,7 @@ export class SimulatorPageComponent implements OnInit {
 
     const payload: InstallmentSimulationRequest = {
       amount: Number(amt.toFixed(2)),
-      installments: Math.max(2, count),
+      installments: Math.max(1, count),
       purchaseDateTime: this.normalizePurchaseDateTime(this.purchaseDateTime()),
       applyGracePeriod: this.applyGracePeriod(),
     };
@@ -987,7 +995,7 @@ export class SimulatorPageComponent implements OnInit {
    */
   public confirmToPos(): void {
     const client = this.selectedClient();
-    if (!client) {
+    if (!client || !this.canConfirmToPos()) {
       return;
     }
     void this.router.navigate(['/store/pos'], {
@@ -1113,11 +1121,16 @@ export class SimulatorPageComponent implements OnInit {
     return formatRatePercent(decimalRate, decimals);
   }
 
-  /** Formats the formula's TEM from the same value as the calculated TEM card. */
+  protected simRateLabel(result: InstallmentSimulationResponse, key: 'tem' | 'tcea'): string {
+    const display = result.displayRates?.[key];
+    return display !== undefined ? `${display} %` : this.formatRate(key === 'tem' ? result.tem : this.tceaOf(result), 7);
+  }
+
+  /** Shares the calculated TEM label with the formula panel. */
   public formatFormulaSummary(result: InstallmentSimulationResponse): string {
     return result.formulaSummary.replace(
       /\bTEM\s*=\s*[+-]?\d+(?:\.\d+)?\s*%/,
-      `TEM = ${this.formatRate(result.tem, 7)}`,
+      `TEM = ${this.simRateLabel(result, 'tem')}`,
     );
   }
 
@@ -1198,7 +1211,7 @@ export class SimulatorPageComponent implements OnInit {
       this.customCutoffDay.set(qpCutoffDay);
     }
     if (qpCutoffTime) {
-      this.customCutoffTime.set(qpCutoffTime.slice(0, 5));
+      this.customCutoffTime.set(qpCutoffTime);
     }
     if (Number.isFinite(qpPaymentDay) && qpPaymentDay >= 1 && qpPaymentDay <= 30) {
       this.customPaymentDay.set(qpPaymentDay);
@@ -1246,7 +1259,7 @@ export class SimulatorPageComponent implements OnInit {
     }
 
     const maxAllowed = this.activeMaxInstallments();
-    if (Number.isFinite(qpInstallments) && qpInstallments >= 2) {
+    if (Number.isInteger(qpInstallments) && qpInstallments >= 1) {
       this.installments.set(Math.min(maxAllowed, qpInstallments));
     } else {
       this.installments.set(Math.min(maxAllowed, 3));

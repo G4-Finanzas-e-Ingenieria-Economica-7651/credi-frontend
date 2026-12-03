@@ -17,8 +17,11 @@ import {
   ClientDetail,
   CreateClientResponse,
   CurrencyCode,
+  RatePeriod,
+  RateType,
   UserProfile,
 } from '../../../core/models/domain.models';
+import vectors from '../../../core/offline/financial-math-vectors.json';
 import { ClientFormPageComponent } from './client-form-page.component';
 
 describe('ClientFormPageComponent', () => {
@@ -87,7 +90,7 @@ describe('ClientFormPageComponent', () => {
       creditLimit: 750,
       maxInstallments: 6,
       cutoffDay: 20,
-      cutoffTime: '22:30:00',
+      cutoffTime: '22:30:17',
       paymentDay: 5,
       compRateType: 'EFECTIVA',
       compRatePeriod: 'ANUAL',
@@ -368,7 +371,56 @@ describe('ClientFormPageComponent', () => {
       expect(component.form.controls.moraCapDays.disabled).toBeTrue();
     });
 
-    it('should navigate to simulator with current credit parameters in create and edit modes', () => {
+  it('displays Decimal-equivalent rates for both charges across all periods and capitalizations', () => {
+    fixture = TestBed.createComponent(ClientFormPageComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    const ted = vectors.horizons.indexOf(1);
+    const tem = vectors.horizons.indexOf(30);
+    const tea = vectors.horizons.indexOf(360);
+    let combinations = 0;
+    for (const [i, vector] of vectors.rates.entries()) {
+      if (i % 7 !== 6) {
+        continue;
+      }
+      const [currency, use, spec] = vector;
+      const [type, period, capDays, fraction] = spec as [RateType, RatePeriod, number, string];
+      const expected = vector[4] as string[];
+      const entered = Number(fraction) * 100;
+      component.form.patchValue({ currency: currency as CurrencyCode });
+      if (use === 'comp') {
+        component.form.patchValue({ compRateType: type, compRatePeriod: period,
+          compCapDays: capDays, compRatePercent: entered });
+      } else {
+        component.form.patchValue({ moraRateType: type, moraRatePeriod: period,
+          moraCapDays: capDays, moraRatePercent: entered });
+      }
+      fixture.detectChanges();
+      const context = JSON.stringify([currency, use, spec]);
+      const preview = use === 'comp' ? component.compPreview() : component.moraPreview();
+      expect(preview.displayRates).withContext(context).toEqual({ ted: expected[ted],
+        tem: expected[tem], tea: expected[tea] });
+      const values = fixture.nativeElement as HTMLElement;
+      for (const [rate, exact] of [['tem', expected[tem]], ['tea', expected[tea]]]) {
+        const field = values.querySelector(`[data-testid="client-${use}-${rate}-value"]`);
+        expect(field?.textContent?.trim()).withContext(context).toBe(exact + ' %');
+      }
+      combinations++;
+    }
+    expect(combinations).toBe(288);
+  });
+
+  it('preserves cutoff seconds when editing a stored credit condition', () => {
+    routeParams = { id: existingClientDetail.id };
+    fixture = TestBed.createComponent(ClientFormPageComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    const cutoff = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#client-cutoff-time');
+    expect(cutoff?.value).toBe('22:30:17');
+    expect(component.form.controls.cutoffTime.value).toBe('22:30:17');
+  });
+
+  it('should navigate to simulator with current credit parameters in create and edit modes', () => {
       // Arrange
       fixture = TestBed.createComponent(ClientFormPageComponent);
       component = fixture.componentInstance;

@@ -493,6 +493,7 @@ export interface InstallmentSimulationResponse {
   graceDays: number;
   tem: number;
   tcea?: number;
+  displayRates?: { tea: string; tem: string; tcea: string };
   capitalizedPrincipal: number;
   constantInstallment: number;
   totalPayable: number;

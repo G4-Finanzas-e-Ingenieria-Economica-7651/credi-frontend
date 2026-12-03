@@ -154,7 +154,10 @@ describe('format.util', () => {
       expect(pctFormatted).toBe('0.0000000 %');
       expect(decRate).toBe(0);
       expect(pctRate).toBe(0);
-      expect(preview).toEqual({ ted: 0, tem: 0, tea: 0 });
+      expect(preview).toEqual({
+        ted: 0, tem: 0, tea: 0,
+        displayRates: { ted: '0.0000000', tem: '0.0000000', tea: '0.0000000' },
+      });
     });
 
     it('should return connection message on status 0 and fallback on unknown or empty errors', () => {

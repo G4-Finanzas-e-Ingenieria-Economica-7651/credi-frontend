@@ -174,7 +174,7 @@ describe('offline-financial.util', () => {
       expect(plan.formulaSummary).toContain('(sin gracia)');
     });
 
-    it('should match 501.00 / 3 cuotas / TEM 0.50% whether declared monthly or annual (2.51, 168.68, 506.02)', () => {
+    it('rounds the 501.00 three-installment plan on both sides of a half cent', () => {
       // Arrange
       const base = {
         amount: 501.0,
@@ -198,7 +198,12 @@ describe('offline-financial.util', () => {
       const annual = simulateOfflineFinancialPlan({
         ...base,
         ratePeriod: 'ANUAL' as const,
-        rateDecimal: Math.pow(1.005, 12) - 1,
+        rateDecimal: 0.0616778119,
+      });
+      const below = simulateOfflineFinancialPlan({
+        ...base,
+        ratePeriod: 'ANUAL' as const,
+        rateDecimal: 0.0616778118,
       });
 
       // Assert
@@ -207,6 +212,9 @@ describe('offline-financial.util', () => {
         expect(plan.schedule[2].payment).toBe(168.68);
         expect(plan.totalPayable).toBe(506.02);
       }
+      expect(below.schedule[0].interest).toBe(2.50);
+      expect(below.schedule[2].payment).toBe(168.67);
+      expect(below.totalPayable).toBe(506.01);
     });
 
     it('should compute TCEA from dated cash flows (180.00, 3 x 63.49) as 0.2676919', () => {
@@ -273,8 +281,8 @@ describe('offline-financial.util', () => {
 
       // Assert
       expect(plan.capitalizedPrincipal).toBe(0);
-      expect(plan.schedule.length).toBe(3);
-      expect(plan.schedule[2].balance).toBe(0);
+      expect(plan.schedule.length).toBe(2);
+      expect(plan.schedule[1].balance).toBe(0);
       expect(plan.currency).toBe('USD');
     });
   });

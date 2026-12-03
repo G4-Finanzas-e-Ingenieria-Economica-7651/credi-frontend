@@ -6,14 +6,7 @@ import {
   RateType,
 } from '../models/domain.models';
 
-const PERIOD_DAYS: Record<RatePeriod, number> = {
-  DIARIA: 1,
-  QUINCENAL: 15,
-  MENSUAL: 30,
-  TRIMESTRAL: 90,
-  SEMESTRAL: 180,
-  ANUAL: 360,
-};
+import { FinancialDecimal, decimalPercent, effectiveRate, roundFinancial } from '../utils/financial-decimal';
 
 /**
  * Input configuration matching backend FinancialEngine and CommercialCalendar parameters.
@@ -41,13 +34,7 @@ export interface OfflineSimulationInput {
  * @returns Rounded numeric value.
  */
 export function roundHalfUp(value: number, scale = 2): number {
-  if (!Number.isFinite(value)) {
-    return 0;
-  }
-  const factor = Math.pow(10, scale);
-  const sign = value < 0 ? -1 : 1;
-  const scaled = Number((Math.abs(value) * factor).toPrecision(14));
-  return (sign * Math.floor(scaled + 0.5)) / factor;
+  return Number.isFinite(value) ? roundFinancial(value, scale).toNumber() : 0;
 }
 
 /**
@@ -68,24 +55,7 @@ export function toEffectiveRateForDays(
   capDays: number | null | undefined,
   targetDays: number,
 ): number {
-  if (targetDays <= 0 || rateDecimal <= 0 || !Number.isFinite(rateDecimal)) {
-    return 0;
-  }
-  const periodDays = PERIOD_DAYS[ratePeriod] ?? 360;
-  if (rateType === 'EFECTIVA') {
-    if (targetDays === periodDays) {
-      return rateDecimal;
-    }
-    const raw = Math.pow(1 + rateDecimal, targetDays / periodDays) - 1;
-    return Number(raw.toPrecision(12));
-  }
-  const effectiveCapDays = capDays && capDays > 0 ? capDays : 1;
-  const periodsPerRate = periodDays / effectiveCapDays;
-  if (targetDays === effectiveCapDays) {
-    return rateDecimal / periodsPerRate;
-  }
-  const raw = Math.pow(1 + rateDecimal / periodsPerRate, targetDays / effectiveCapDays) - 1;
-  return Number(raw.toPrecision(12));
+  return effectiveRate(rateDecimal, rateType, ratePeriod, capDays, targetDays).toNumber();
 }
 
 function daysBetweenYmd(fromIso: string, toIso: string): number {
@@ -108,42 +78,43 @@ export function calculateCashFlowTcea(
   originDateIso: string,
   schedule: readonly InstallmentScheduleItem[],
 ): number {
+  return roundFinancial(cashFlowAnnualRate(initialPrincipal, originDateIso, schedule), 10).toNumber();
+}
+
+function cashFlowAnnualRate(
+  initialPrincipal: number,
+  originDateIso: string,
+  schedule: readonly InstallmentScheduleItem[],
+) {
+  const zero = new FinancialDecimal(0);
+  const one = new FinancialDecimal(1);
   const flows = schedule
     .filter((row) => !row.isGrace && row.payment > 0)
-    .map((row) => ({ amount: row.payment, t: daysBetweenYmd(originDateIso, row.dueDate) / 360 }));
-  const total = flows.reduce((sum, f) => sum + f.amount, 0);
-  if (!(initialPrincipal > 0) || flows.length === 0 || total <= initialPrincipal) {
-    return 0;
+    .map((row) => ({
+      amount: new FinancialDecimal(row.payment),
+      days: Math.max(1, daysBetweenYmd(originDateIso, row.dueDate)),
+    }));
+  const total = flows.reduce((sum, flow) => sum.plus(flow.amount), zero);
+  if (!(initialPrincipal > 0) || flows.some((flow) => !Number.isFinite(flow.days))
+      || total.lte(initialPrincipal)) {
+    return zero;
   }
-  const f = (r: number) =>
-    flows.reduce((sum, c) => sum + c.amount / Math.pow(1 + r, c.t), 0) - initialPrincipal;
-  const df = (r: number) =>
-    flows.reduce((sum, c) => sum - (c.t * c.amount) / Math.pow(1 + r, c.t + 1), 0);
-
-  let low = 0;
-  let high = 1;
-  for (let i = 0; i < 100 && f(high) > 0; i += 1) {
-    high *= 2;
-  }
-  let r = (low + high) / 2;
-  for (let i = 0; i < 100; i += 1) {
-    const value = f(r);
-    if (Math.abs(value) < 1e-13) {
-      break;
-    }
-    if (value > 0) {
-      low = r;
+  let low = zero;
+  let high = one;
+  // Solve for the daily discount factor, which lies between zero and one.
+  for (let i = 0; i < 96; i += 1) {
+    const middle = low.plus(high).div(2);
+    const presentValue = flows.reduce(
+      (sum, flow) => sum.plus(flow.amount.times(middle.pow(flow.days))),
+      zero,
+    );
+    if (presentValue.lt(initialPrincipal)) {
+      low = middle;
     } else {
-      high = r;
-    }
-    const slope = df(r);
-    const next = slope !== 0 ? r - value / slope : NaN;
-    r = next > low && next < high ? next : (low + high) / 2;
-    if (high - low < 1e-13) {
-      break;
+      high = middle;
     }
   }
-  return roundHalfUp(r, 10);
+  return one.div(low.plus(high).div(2).pow(360)).minus(1);
 }
 
 /**
@@ -197,18 +168,18 @@ export function calculateSinglePaymentPreview(
       paymentDateIso: cycle.paymentDateIso,
     };
   }
-  const factor = toEffectiveRateForDays(
+  const factor = effectiveRate(
     input.rateDecimal,
     input.rateType,
     input.ratePeriod,
     input.capDays,
     cycle.graceDays,
   );
-  const interest = roundHalfUp(principal * factor, 2);
+  const interest = roundFinancial(factor.times(principal), 2);
   return {
     principal,
-    interest,
-    totalWithInterest: roundHalfUp(principal + interest, 2),
+    interest: interest.toNumber(),
+    totalWithInterest: interest.plus(principal).toNumber(),
     elapsedDays: cycle.graceDays,
     paymentDateIso: cycle.paymentDateIso,
   };
@@ -224,136 +195,79 @@ export function calculateSinglePaymentPreview(
 export function simulateOfflineFinancialPlan(
   input: OfflineSimulationInput,
 ): InstallmentSimulationResponse {
-  const initialPrincipal = roundHalfUp(Math.max(0, input.amount), 2);
-  const n = Math.max(2, Math.trunc(input.installments));
+  const initialPrincipal = roundFinancial(Number.isFinite(input.amount) ? Math.max(0, input.amount) : 0, 2);
+  const n = Math.max(1, Math.trunc(input.installments));
   const applyGrace = input.applyGracePeriod !== false;
-  const purchaseParts = parseLocalParts(input.purchaseDateTime);
-  const cycle = resolveCommercialCycle(
-    input.purchaseDateTime,
-    input.cutoffDay,
-    input.cutoffTime,
-    input.paymentDay,
-  );
-
-  const effectiveGraceDays = applyGrace ? cycle.graceDays : 0;
-  const graceEffective = applyGrace
-    ? toEffectiveRateForDays(
-        input.rateDecimal,
-        input.rateType,
-        input.ratePeriod,
-        input.capDays,
-        effectiveGraceDays,
-      )
-    : 0;
-  const graceFactor = 1 + graceEffective;
-  const capitalizedPrincipal = applyGrace
-    ? roundHalfUp(initialPrincipal * graceFactor, 2)
-    : initialPrincipal;
-  const graceInterest = applyGrace
-    ? roundHalfUp(capitalizedPrincipal - initialPrincipal, 2)
-    : 0;
-
-  const temRaw = toEffectiveRateForDays(
-    input.rateDecimal,
-    input.rateType,
-    input.ratePeriod,
-    input.capDays,
-    30,
-  );
-  const temPersisted = roundHalfUp(temRaw, 10);
-
-  let constantInstallment: number;
-  if (temRaw === 0) {
-    constantInstallment = roundHalfUp(capitalizedPrincipal / n, 2);
-  } else if (n === 1) {
-    constantInstallment = roundHalfUp(
-      capitalizedPrincipal + roundHalfUp(capitalizedPrincipal * temRaw, 2),
-      2,
-    );
-  } else {
-    const pow = Math.pow(1 + temRaw, n);
-    constantInstallment = roundHalfUp((capitalizedPrincipal * (temRaw * pow)) / (pow - 1), 2);
-  }
-
+  const purchase = parseLocalParts(input.purchaseDateTime);
+  const cycle = resolveCommercialCycle(input.purchaseDateTime, input.cutoffDay, input.cutoffTime, input.paymentDay);
+  const days = applyGrace ? cycle.graceDays : 0;
+  const rate = (horizon: number) =>
+    effectiveRate(input.rateDecimal, input.rateType, input.ratePeriod, input.capDays, horizon);
+  const zero = new FinancialDecimal(0);
+  const capitalizedPrincipal = roundFinancial(initialPrincipal.times(rate(days).plus(1)), 2);
+  const graceInterest = capitalizedPrincipal.minus(initialPrincipal);
+  const tem = rate(30);
+  const paymentFactor = tem.isZero() ? new FinancialDecimal(n) : tem.plus(1).pow(-n).neg().plus(1).div(tem);
+  const constantInstallment = n === 1
+    ? roundFinancial(capitalizedPrincipal.times(tem.plus(1)), 2)
+    : roundFinancial(capitalizedPrincipal.div(paymentFactor), 2);
   const schedule: InstallmentScheduleItem[] = applyGrace
-    ? [
-        {
-          period: 0,
-          dueDate: cycle.paymentDateIso,
-          isGrace: true,
-          interest: graceInterest,
-          amortization: 0,
-          payment: 0,
-          balance: capitalizedPrincipal,
-        },
-      ]
+    ? [{
+        period: 0,
+        dueDate: cycle.paymentDateIso,
+        isGrace: true,
+        interest: graceInterest.toNumber(),
+        amortization: 0,
+        payment: 0,
+        balance: capitalizedPrincipal.toNumber(),
+      }]
     : [];
 
   let balance = capitalizedPrincipal;
-  let installmentInterestSum = 0;
-  let totalPayable = 0;
-
+  let totalInterest = graceInterest;
+  let totalPayable = zero;
   for (let k = 1; k <= n; k += 1) {
     const due = applyGrace
       ? addMonthsClampedYmd(cycle.paymentYear, cycle.paymentMonth, cycle.paymentDay, k)
-      : addMonthsClampedYmd(purchaseParts.year, purchaseParts.month, purchaseParts.day, k);
-    const dueDate = `${due.year}-${pad2(due.month)}-${pad2(due.day)}`;
-    const interest = temRaw === 0 ? 0 : roundHalfUp(balance * temRaw, 2);
-
-    let amort: number;
-    let payment: number;
-    if (k < n) {
-      const candidateAmort = roundHalfUp(constantInstallment - interest, 2);
-      if (candidateAmort >= balance) {
-        amort = balance;
-        payment = roundHalfUp(amort + interest, 2);
-        balance = 0;
-      } else {
-        amort = Math.max(0, candidateAmort);
-        payment = constantInstallment;
-        balance = roundHalfUp(balance - amort, 2);
-      }
-    } else {
-      amort = balance;
-      payment = roundHalfUp(amort + interest, 2);
-      balance = 0;
-    }
-
-    installmentInterestSum = roundHalfUp(installmentInterestSum + interest, 2);
-    totalPayable = roundHalfUp(totalPayable + payment, 2);
-
+      : addMonthsClampedYmd(purchase.year, purchase.month, purchase.day, k);
+    const interest = roundFinancial(balance.times(tem), 2);
+    const amortization = k === n
+      ? balance
+      : FinancialDecimal.min(balance, FinancialDecimal.max(zero, constantInstallment.minus(interest)));
+    const payment = amortization.plus(interest);
+    balance = balance.minus(amortization);
+    totalInterest = totalInterest.plus(interest);
+    totalPayable = totalPayable.plus(payment);
     schedule.push({
       period: k,
-      dueDate,
+      dueDate: `${due.year}-${pad2(due.month)}-${pad2(due.day)}`,
       isGrace: false,
-      interest,
-      amortization: amort,
-      payment,
-      balance,
+      interest: interest.toNumber(),
+      amortization: amortization.toNumber(),
+      payment: payment.toNumber(),
+      balance: balance.toNumber(),
     });
   }
 
-  const totalInterest = roundHalfUp(graceInterest + installmentInterestSum, 2);
-  const firstInstallmentDue = schedule.find((row) => !row.isGrace)?.dueDate ?? cycle.paymentDateIso;
-
-  const formulaSummary = applyGrace
-    ? `P' = ${initialPrincipal.toFixed(2)} * (1 + TED)^${effectiveGraceDays} = ${capitalizedPrincipal.toFixed(2)}` +
-      ` · TEM = ${(temPersisted * 100).toFixed(7)}% · R = ${constantInstallment.toFixed(2)}`
-    : `P = ${initialPrincipal.toFixed(2)} (sin gracia)` +
-      ` · TEM = ${(temPersisted * 100).toFixed(7)}% · R = ${constantInstallment.toFixed(2)}`;
-
+  const originDate = `${purchase.year}-${pad2(purchase.month)}-${pad2(purchase.day)}`;
+  const tcea = cashFlowAnnualRate(initialPrincipal.toNumber(), originDate, schedule);
+  const displayRates = { tea: decimalPercent(rate(360)), tem: decimalPercent(tem), tcea: decimalPercent(tcea) };
+  const principalText = applyGrace
+    ? `P' = ${initialPrincipal.toFixed(2)} * (1 + TED)^${days} = ${capitalizedPrincipal.toFixed(2)}`
+    : `P = ${initialPrincipal.toFixed(2)} (sin gracia)`;
   return {
     currency: input.currency,
-    firstPaymentDate: firstInstallmentDue,
+    firstPaymentDate: schedule.find((row) => !row.isGrace)?.dueDate ?? cycle.paymentDateIso,
     cutOffDateTime: cycle.cutOffDateTimeIso,
-    graceDays: effectiveGraceDays,
-    tem: temPersisted,
-    tcea: calculateCashFlowTcea(initialPrincipal, input.purchaseDateTime.slice(0, 10), schedule),
-    capitalizedPrincipal,
-    constantInstallment,
-    totalPayable,
-    totalInterest,
-    formulaSummary,
+    graceDays: days,
+    tem: roundFinancial(tem, 10).toNumber(),
+    tcea: roundFinancial(tcea, 10).toNumber(),
+    displayRates,
+    capitalizedPrincipal: capitalizedPrincipal.toNumber(),
+    constantInstallment: constantInstallment.toNumber(),
+    totalPayable: totalPayable.toNumber(),
+    totalInterest: totalInterest.toNumber(),
+    formulaSummary: `${principalText} · TEM = ${displayRates.tem} % · R = ${constantInstallment.toFixed(2)}`,
     schedule,
   };
 }
@@ -409,7 +323,7 @@ function resolveCommercialCycle(
     cutOffDateTimeIso: `${effectiveCutoff.year}-${pad2(effectiveCutoff.month)}-${pad2(effectiveCutoff.day)}T${pad2(cutHour)}:${pad2(cutMinute)}:${pad2(cutSecond)}`,
     paymentYear: paymentYmd.year,
     paymentMonth: paymentYmd.month,
-    paymentDay: paymentYmd.day,
+    paymentDay: safePaymentDay,
     paymentDateIso: `${paymentYmd.year}-${pad2(paymentYmd.month)}-${pad2(paymentYmd.day)}`,
     graceDays,
   };

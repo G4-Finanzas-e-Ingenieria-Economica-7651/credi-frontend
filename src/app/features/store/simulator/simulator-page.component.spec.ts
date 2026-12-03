@@ -290,14 +290,16 @@ describe('SimulatorPageComponent', () => {
       const initialPurchaseDate = component.purchaseDateTime();
       const initialCalls = opsApiSpy.simulateInstallments.calls.count();
 
-      clockLocalValue = '2026-11-29T14:30:00';
+      clockLocalValue = '2026-11-29T14:30:01';
       clockSyncVersion.set(1);
       fixture.detectChanges();
 
       // Assert
-      expect(initialPurchaseDate).toBe('2026-11-28T10:00');
-      expect(component.purchaseDateTime()).toBe('2026-11-29T14:30');
+      expect(initialPurchaseDate).toBe('2026-11-28T10:00:00');
+      expect(component.purchaseDateTime()).toBe('2026-11-29T14:30:01');
       expect(opsApiSpy.simulateInstallments.calls.count()).toBeGreaterThan(initialCalls);
+      expect(opsApiSpy.simulateInstallments.calls.mostRecent().args[0].purchaseDateTime)
+        .toBe('2026-11-29T14:30:01');
       expect(
         fixture.nativeElement.querySelector('[data-testid="simulator-grace-row"]'),
       ).not.toBeNull();
@@ -391,6 +393,26 @@ describe('SimulatorPageComponent', () => {
       expect(sim?.capitalizedPrincipal).toBe(120);
       expect(sim?.schedule.map((row) => row.payment)).toEqual([41.15, 41.15, 41.14]);
       expect(sim?.totalPayable).toBe(123.44);
+    });
+
+    it('simulates a single installment and displays the API rates rounded from full precision', () => {
+      opsApiSpy.simulateInstallments.and.returnValue(of({
+        ...zeroGraceSimulation,
+        tem: 0.0001583455,
+        tcea: 0.5091203205,
+        displayRates: { tea: '0.1901801', tem: '0.0158345', tcea: '50.9120320' },
+      }));
+      fixture = TestBed.createComponent(SimulatorPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      component.installments.set(1);
+      component.runSimulation();
+      fixture.detectChanges();
+      const view = fixture.nativeElement as HTMLElement;
+      expect(opsApiSpy.simulateInstallments.calls.mostRecent().args[0].installments).toBe(1);
+      expect(view.querySelector('[data-testid="simulator-tem"]')?.textContent?.trim()).toBe('0.0158345 %');
+      expect(view.querySelector('[data-testid="simulator-tcea"]')?.textContent?.trim()).toBe('50.9120320 %');
+      expect(view.querySelector('[data-testid="simulator-confirm-pos-btn"]')).toBeNull();
     });
 
     it('should confirm simulation to POS with clientId, CUOTAS modality, installments, and applyGracePeriod', () => {

@@ -644,12 +644,14 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                   <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span class="font-semibold text-ink">TEM equivalente (360/30):</span>
                     <span class="font-extrabold tabular-nums text-emerald text-sm" data-testid="client-comp-tem-value">
-                      {{ formatRate(compPreview().tem, 7) }}
+                      {{ compPreview().displayRates.tem }} %
                     </span>
                   </div>
                   <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span class="text-slate">TEA equivalente:</span>
-                    <span class="font-bold tabular-nums text-ink">{{ formatRate(compPreview().tea, 7) }}</span>
+                    <span class="font-bold tabular-nums text-ink" data-testid="client-comp-tea-value">
+                      {{ compPreview().displayRates.tea }} %
+                    </span>
                   </div>
                   @if (activeRateCaps(); as cap) {
                     <div class="pt-1 flex items-center gap-1.5 text-xs font-semibold"
@@ -794,6 +796,10 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                   </div>
                 </div>
 
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate">
+                  <p>TEM equivalente: <strong class="tabular-nums text-ink" data-testid="client-mora-tem-value">{{ moraPreview().displayRates.tem }} %</strong></p>
+                  <p>TEA equivalente: <strong class="tabular-nums text-ink" data-testid="client-mora-tea-value">{{ moraPreview().displayRates.tea }} %</strong></p>
+                </div>
                 @if (activeRateCaps(); as moraCap) {
                   <div
                     data-testid="client-mora-bcrp-status"
@@ -811,7 +817,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                     ></app-outline-icon>
                     <span class="tabular-nums">
                       {{ moraExceedsBcrp()
-                        ? 'Mora (' + formatRate(moraPreview().tea, 2) + ') supera tope BCRP (' + formatRate(moraCap.moratoriaMaxTea, 2) + ')'
+                        ? 'Mora supera tope BCRP (' + formatRate(moraCap.moratoriaMaxTea, 2) + ')'
                         : 'Mora dentro del tope BCRP (' + formatRate(moraCap.moratoriaMaxTea, 2) + ')' }}
                     </span>
                   </div>
@@ -867,6 +873,7 @@ const INSTALLMENT_RANGE = Array.from({ length: 12 }, (_, index) => index + 1);
                   <input
                     id="client-cutoff-time"
                     type="time"
+                    step="1"
                     formControlName="cutoffTime"
                     data-testid="client-cutoff-time-input"
                     class="credi-input tabular-nums"
@@ -1113,7 +1120,7 @@ export class ClientFormPageComponent implements OnInit {
           moraRatePercent: toPercentRate(cond.moraRateDecimal),
           moraCapDays: cond.moraCapDays ?? 1,
           cutoffDay: cond.cutoffDay,
-          cutoffTime: cond.cutoffTime.slice(0, 5),
+          cutoffTime: cond.cutoffTime,
           paymentDay: cond.paymentDay,
           acceptsLaw27291: cond.acceptsLaw27291,
         });
@@ -1265,7 +1272,7 @@ export class ClientFormPageComponent implements OnInit {
    *
    * @returns Compensatory TED, TEM, and TEA preview values.
    */
-  public compPreview(): { ted: number; tem: number; tea: number } {
+  public readonly compPreview = computed(() => {
     this.formTick();
     const raw = this.form.getRawValue();
     return computePreviewRates(
@@ -1274,14 +1281,14 @@ export class ClientFormPageComponent implements OnInit {
       Number(raw.compRatePercent),
       raw.compRateType === 'NOMINAL' ? Number(raw.compCapDays) : null,
     );
-  }
+  });
 
   /**
    * Live equivalent annual rate preview for late-fee interest.
    *
    * @returns Moratory TED, TEM, and TEA preview values.
    */
-  public moraPreview(): { ted: number; tem: number; tea: number } {
+  public readonly moraPreview = computed(() => {
     this.formTick();
     const raw = this.form.getRawValue();
     return computePreviewRates(
@@ -1290,7 +1297,7 @@ export class ClientFormPageComponent implements OnInit {
       Number(raw.moraRatePercent),
       raw.moraRateType === 'NOMINAL' ? Number(raw.moraCapDays) : null,
     );
-  }
+  });
 
   /**
    * Active BCRP ceilings for the selected currency.
