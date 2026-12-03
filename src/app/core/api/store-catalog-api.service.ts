@@ -34,12 +34,16 @@ export class StoreCatalogApiService {
     q?: string;
     category?: string;
     includeInactive?: boolean;
+    status?: ProductStatus;
   }): Observable<ProductItem[]> {
     const scope = this.cacheScope();
     const q = filters?.q?.trim() ?? '';
     const category = filters?.category && filters.category !== 'Todos' ? filters.category : '';
     const includeInactive = filters?.includeInactive ?? false;
-    const cacheKey = `catalog:${q}:${category}:${includeInactive}`;
+    const status = filters?.status;
+    const cacheKey = status
+      ? `catalog:${q}:${category}:${includeInactive}:${status}`
+      : `catalog:${q}:${category}:${includeInactive}`;
 
     const readLocalFilteredFallback = (): ProductItem[] | null => {
       const exact = this.cache.get<ProductItem[]>(scope, cacheKey);
@@ -54,7 +58,10 @@ export class StoreCatalogApiService {
       }
       const normalizedQ = this.normalizeSearch(q);
       return master.filter((item) => {
-        if (!includeInactive && item.status !== 'ACTIVO') {
+        if (!includeInactive && item.status === 'BAJA') {
+          return false;
+        }
+        if (status && item.status !== status) {
           return false;
         }
         if (category && item.category !== category) {
@@ -88,6 +95,9 @@ export class StoreCatalogApiService {
     }
     if (filters?.includeInactive !== undefined) {
       params = params.set('includeInactive', String(filters.includeInactive));
+    }
+    if (status) {
+      params = params.set('status', status);
     }
 
     return this.http.get<ProductItem[]>(this.baseUrl, { params }).pipe(
@@ -165,10 +175,10 @@ export class StoreCatalogApiService {
   }
 
   /**
-   * Toggles a product's logical availability status between ACTIVO and BAJA.
+   * Updates a product's logical availability status between ACTIVO, AGOTADO, and BAJA.
    *
    * @param productId Product UUID.
-   * @param status Target status ('ACTIVO' or 'BAJA').
+   * @param status Target status ('ACTIVO', 'AGOTADO', or 'BAJA').
    * @returns Observable of updated ProductItem.
    */
   public updateProductStatus(productId: string, status: ProductStatus): Observable<ProductItem> {

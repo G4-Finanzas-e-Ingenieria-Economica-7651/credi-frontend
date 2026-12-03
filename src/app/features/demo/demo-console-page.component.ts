@@ -23,10 +23,11 @@ import {
   DemoRestoreResult,
   DemoStatus,
 } from './demo-api.service';
-import { DEMO_AUTOMATION } from './demo-automation';
-import { DEMO_GLOSSARY } from './demo-glossary';
+import { buildDemoAutomation, DEMO_AUTOMATION } from './demo-automation';
+import { getLimaTodayIso, normalizeOperationalIsoDate } from './demo-dates';
+import { buildDemoGlossary, DEMO_GLOSSARY, resolveGlossaryTerm } from './demo-glossary';
 import { DemoRemoteService } from './demo-remote.service';
-import { DEMO_SCRIPT } from './demo-script';
+import { buildDemoScript, DEMO_SCRIPT } from './demo-script';
 import { DemoField, DemoStep, DemoTerm, DemoWindow } from './demo-script.model';
 import { DemoSyncService } from './demo-sync.service';
 
@@ -54,7 +55,7 @@ export const DEMO_STEP_STORAGE_KEY = 'credi_demo_step';
 /** localStorage key remembering the current action index inside the step. */
 export const DEMO_ACTION_STORAGE_KEY = 'credi_demo_action';
 
-/** Interval between health pings that keep the Render instance awake. */
+/** Interval between health pings that keep the backend instance awake. */
 export const DEMO_HEALTH_INTERVAL_MS = 30_000;
 
 /** Total target duration of the live defense in seconds (10:00). */
@@ -65,7 +66,7 @@ const TIMER_RED_AT_SECONDS = 585; // 09:45
 type ServerState = 'ready' | 'waking' | 'offline';
 type KeyState = 'none' | 'checking' | 'valid' | 'invalid' | 'disabled' | 'throttled' | 'error';
 type ViewMode = 'paso' | 'guion';
-type TrackMode = 'main' | 'extra';
+type ConsoleTab = 'main' | 'extra' | 'glossary';
 type ToastKind = 'ok' | 'warn';
 type DemoErrorKind = 'invalid' | 'disabled' | 'notfound' | 'throttled' | 'other';
 type AutofillKind = 'manual' | 'ready' | 'running' | 'ok' | 'wrong-tab' | 'error' | 'no-app';
@@ -106,6 +107,11 @@ interface AutofillView {
   manualFields: readonly DemoField[];
 }
 
+interface ResolvedStepTerm {
+  chip: string;
+  entry: DemoTerm | null;
+}
+
 const WINDOW_LABELS: Record<DemoWindow, string> = {
   preparacion: 'Preparación',
   tienda: 'Tienda',
@@ -130,12 +136,10 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
   'no-app': 'bg-red-100 text-red-900',
 };
 
-const MAX_GLOSSARY_RESULTS = 12;
-
 /**
  * Hidden presenter console (/demo): manual-first live defense script with 1-click field copy,
- * visual guide screenshots, prepared Yape/Plin voucher modal, 10:00 pacing clock and optional
- * backup autofill of the visible app tab.
+ * uncropped guide captures, clickable inline term explanations, dedicated glossary tab,
+ * prepared Yape/Plin voucher modal, 10:00 pacing clock and optional backup autofill.
  */
 @Component({
   selector: 'app-demo-console-page',
@@ -152,39 +156,48 @@ const MAX_GLOSSARY_RESULTS = 12;
           <div
             class="inline-flex rounded-[10px] border border-border bg-slate-50 p-0.5"
             role="tablist"
-            aria-label="Modo de guion"
+            aria-label="Secciones de la consola"
           >
             <button
               type="button"
               role="tab"
-              [attr.aria-selected]="track() === 'main'"
-              (click)="switchTrack('main')"
+              [attr.aria-selected]="activeTab() === 'main' && view() === 'paso'"
+              (click)="selectTab('main')"
               data-testid="demo-track-main"
               class="min-h-[36px] px-2.5 rounded-[8px] text-xs font-bold transition-colors"
-              [class]="track() === 'main' ? 'bg-emerald text-white' : 'text-slate hover:text-ink'"
+              [class]="activeTab() === 'main' && view() === 'paso' ? 'bg-emerald text-white' : 'text-slate hover:text-ink'"
             >
-              Expo 10 min ({{ mainCount() }})
+              Expo 10 min
             </button>
-            @if (extraCount() > 0) {
-              <button
-                type="button"
-                role="tab"
-                [attr.aria-selected]="track() === 'extra'"
-                (click)="switchTrack('extra')"
-                data-testid="demo-track-extra"
-                class="min-h-[36px] px-2.5 rounded-[8px] text-xs font-bold transition-colors"
-                [class]="track() === 'extra' ? 'bg-indigo-600 text-white' : 'text-slate hover:text-ink'"
-              >
-                Extra / Preguntas ({{ extraCount() }})
-              </button>
-            }
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="activeTab() === 'extra' && view() === 'paso'"
+              (click)="selectTab('extra')"
+              data-testid="demo-track-extra"
+              class="min-h-[36px] px-2.5 rounded-[8px] text-xs font-bold transition-colors"
+              [class]="activeTab() === 'extra' && view() === 'paso' ? 'bg-indigo-600 text-white' : 'text-slate hover:text-ink'"
+            >
+              Extra / Preguntas
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="activeTab() === 'glossary' && view() === 'paso'"
+              (click)="selectTab('glossary')"
+              data-testid="demo-tab-glossary"
+              class="min-h-[36px] px-2.5 rounded-[8px] text-xs font-bold transition-colors"
+              [class]="activeTab() === 'glossary' && view() === 'paso' ? 'bg-slate-800 text-white' : 'text-slate hover:text-ink'"
+            >
+              Glosario
+            </button>
           </div>
 
           <button
             type="button"
             (click)="openKeyDialog()"
             data-testid="demo-key-btn"
-            class="min-h-[38px] px-3 rounded-[10px] border text-xs font-semibold"
+            class="min-h-[36px] px-2.5 rounded-[10px] border text-xs font-semibold"
             [class]="keyButtonClass()"
           >
             Clave demo: {{ keyStateLabel() }}
@@ -210,9 +223,9 @@ const MAX_GLOSSARY_RESULTS = 12;
                 (click)="toggleVouchersDrawer()"
                 data-testid="demo-vouchers-drawer-btn"
                 [attr.aria-expanded]="vouchersDrawerOpen()"
-                class="min-h-[38px] px-3 rounded-[10px] border border-indigo-300 bg-indigo-50 text-xs font-bold text-indigo-900 hover:bg-indigo-100"
+                class="min-h-[36px] px-2.5 rounded-[10px] border border-indigo-300 bg-indigo-50 text-xs font-bold text-indigo-900 hover:bg-indigo-100"
               >
-                Vouchers Yape/Plin ({{ preparedVouchers().length }})
+                Vouchers ({{ preparedVouchers().length }})
               </button>
             }
 
@@ -220,7 +233,7 @@ const MAX_GLOSSARY_RESULTS = 12;
               type="button"
               (click)="resetTimer()"
               data-testid="demo-timer"
-              class="min-h-[38px] min-w-[44px] px-2.5 rounded-[10px] border text-xs font-mono font-bold tabular-nums"
+              class="min-h-[36px] min-w-[44px] px-2.5 rounded-[10px] border text-xs font-mono font-bold tabular-nums"
               [class]="timerClass()"
               title="Reloj de exposición (meta 10:00). Toca para reiniciar."
               [attr.aria-label]="'Tiempo transcurrido ' + elapsedLabel() + '. Tocar para reiniciar.'"
@@ -230,18 +243,20 @@ const MAX_GLOSSARY_RESULTS = 12;
 
             <button
               type="button"
-              (click)="listOpen.set(true)"
+              (click)="toggleList()"
+              [attr.aria-expanded]="listOpen()"
               data-testid="demo-list-btn"
-              class="lg:hidden min-h-[38px] px-3 rounded-[10px] border border-border bg-white text-xs font-semibold hover:bg-slate-50"
+              class="min-h-[36px] px-3 rounded-[10px] border border-border bg-white text-xs font-semibold hover:bg-slate-50"
             >
-              Pasos
+              {{ listButtonLabel() }}
             </button>
+
             <button
               type="button"
               (click)="toggleView()"
               data-testid="demo-view-toggle"
               [attr.aria-pressed]="view() === 'guion'"
-              class="min-h-[38px] px-3 rounded-[10px] border border-border text-xs font-semibold"
+              class="min-h-[36px] px-3 rounded-[10px] border border-border text-xs font-semibold"
               [class]="view() === 'guion' ? 'bg-emerald text-white' : 'bg-white hover:bg-slate-50'"
             >
               Ver guion completo
@@ -281,467 +296,438 @@ const MAX_GLOSSARY_RESULTS = 12;
         }
       </header>
 
-      <main class="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden print:overflow-visible">
+      <main class="flex-1 min-h-0 overflow-y-auto print:overflow-visible">
         @if (view() === 'paso') {
-          <div
-            class="lg:h-full grid grid-cols-1 lg:grid-cols-[16rem_minmax(0,1fr)_minmax(0,1.1fr)] gap-3 p-3 print:hidden"
-          >
-            <!-- Left: step list grouped by section -->
-            <aside
-              [class]="
-                listOpen()
-                  ? 'fixed inset-0 z-40 flex flex-col bg-white lg:static lg:z-auto lg:rounded-card lg:border lg:border-border'
-                  : 'hidden lg:flex flex-col bg-white rounded-card border border-border'
-              "
-              class="min-h-0"
-              aria-label="Lista de pasos"
-              data-testid="demo-list-panel"
+          @if (activeTab() === 'glossary') {
+            <section
+              class="mx-auto max-w-5xl p-4 space-y-3 print:hidden"
+              aria-label="Glosario"
+              data-testid="demo-glossary"
             >
-              <div class="shrink-0 flex items-center justify-between gap-2 px-3 py-2 border-b border-border">
-                <h2 class="text-sm font-extrabold">
-                  {{ track() === 'main' ? 'Pasos Expo' : 'Extra / Preguntas' }}
-                </h2>
-                <span class="text-xs font-semibold text-slate tabular-nums" data-testid="demo-progress-text">
-                  {{ trackPosition() + 1 }}/{{ visibleItems().length }}
-                </span>
-                <button
-                  type="button"
-                  (click)="listOpen.set(false)"
-                  data-testid="demo-list-close"
-                  class="lg:hidden min-h-[40px] px-3 rounded-[10px] text-sm font-semibold hover:bg-slate-100"
-                >
-                  Cerrar
-                </button>
-              </div>
-              <div class="shrink-0 h-1.5 bg-slate-100" aria-hidden="true">
-                <div
-                  class="h-full bg-emerald transition-all"
-                  [style.width.%]="progressPercent()"
-                  data-testid="demo-progress"
-                ></div>
-              </div>
-              <ol class="flex-1 min-h-0 overflow-y-auto">
-                @for (group of groups(); track group.items[0].globalIndex) {
-                  <li>
-                    <p class="sticky top-0 bg-slate-50 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-slate border-b border-border">
-                      {{ group.section }}
+              <div class="credi-card p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 class="text-lg font-extrabold">Glosario financiero y operativo</h2>
+                    <p class="text-xs text-slate">
+                      Definiciones en español claro alineadas con Credi ({{ formatDate(operationalDate()) }}).
                     </p>
-                    <ol>
-                      @for (item of group.items; track item.globalIndex) {
-                        <li>
-                          <button
-                            type="button"
-                            (click)="jump(item.globalIndex)"
-                            [attr.data-testid]="'demo-list-item-' + item.globalIndex"
-                            [attr.aria-current]="item.globalIndex === index() ? 'step' : null"
-                            class="w-full min-h-[40px] text-left px-3 py-1.5 flex items-center gap-2 border-b border-border hover:bg-slate-50"
-                            [class.bg-emerald-soft]="item.globalIndex === index()"
-                            [class.opacity-60]="item.trackIndex < trackPosition()"
-                          >
-                            <span class="w-6 text-[11px] font-mono text-slate shrink-0">
-                              {{ item.trackIndex < trackPosition() ? '✓' : (track() === 'extra' ? 'E' + (item.trackIndex + 1) : item.trackIndex) }}
-                            </span>
-                            <span
-                              class="flex-1 text-[13px] leading-snug"
-                              [class.font-extrabold]="item.globalIndex === index()"
-                              [class.font-semibold]="item.globalIndex !== index()"
-                              >{{ item.step.title }}</span
-                            >
-                            @if (item.step.optional) {
-                              <span class="rounded-full bg-amber-100 text-amber-900 px-1.5 py-0.5 text-[10px] font-bold"
-                                >Opcional</span
-                              >
-                            }
-                            @if (hasCheckpoint(item.globalIndex)) {
-                              <span
-                                class="text-[10px] font-bold text-emerald"
-                                [attr.data-testid]="'demo-list-saved-' + item.globalIndex"
-                                title="Hay un punto de restauración"
-                                >● Punto</span
-                              >
-                            }
-                          </button>
-                        </li>
-                      }
-                    </ol>
-                  </li>
-                }
-              </ol>
-            </aside>
-
-            @if (step(); as s) {
-              @let activeWindow = actionWindow() ?? s.window;
-              <!-- Center: step, actions, fields with copy, guide image and voucher CTA -->
-              <article
-                class="min-h-0 lg:overflow-y-auto credi-card p-4"
-                aria-label="Paso actual"
-                data-testid="demo-step-card"
-              >
-                <div class="flex flex-wrap items-center gap-2 text-xs">
-                  <span class="font-extrabold text-emerald" data-testid="demo-step-counter">
-                    {{ stepCounterText() }}
+                  </div>
+                  <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate tabular-nums">
+                    {{ glossaryResults().length }} términos
                   </span>
-                  <span class="text-slate" data-testid="demo-step-section">{{ s.section }}</span>
-                  <span
-                    class="rounded-full px-2.5 py-0.5 font-bold"
-                    [class]="windowClass(activeWindow)"
-                    data-testid="demo-step-window"
-                    >{{ windowLabel(activeWindow) }}</span
-                  >
-                  @if (s.targetTimeRange) {
-                    <span
-                      class="rounded-full px-2.5 py-0.5 font-mono font-bold bg-slate-100 text-ink tabular-nums"
-                      data-testid="demo-step-time-range"
-                    >
-                      {{ s.targetTimeRange }}
-                    </span>
-                  }
-                  @if (s.optional) {
-                    <span
-                      class="rounded-full px-2.5 py-0.5 font-bold bg-amber-100 text-amber-900"
-                      data-testid="demo-step-optional"
-                      >Opcional</span
-                    >
-                  }
-                  @if (s.mutates) {
-                    <span
-                      class="rounded-full px-2.5 py-0.5 font-semibold border border-border text-slate"
-                      data-testid="demo-step-mutates"
-                      title="Este paso modifica datos"
-                      >✎ Modifica datos</span
-                    >
-                  }
-                  <span class="ml-auto text-slate" data-testid="demo-step-minutes"
-                    >≈ {{ s.minutes }} min</span
-                  >
                 </div>
+                <label for="demo-glossary-search" class="sr-only">Buscar término en el glosario</label>
+                <input
+                  id="demo-glossary-search"
+                  type="search"
+                  class="credi-input"
+                  placeholder="Buscar término o concepto (ej. TEA, gracia, Art. 1257, BCRP)"
+                  autocomplete="off"
+                  [value]="glossaryQuery()"
+                  (input)="onGlossaryInput($event)"
+                  data-testid="demo-glossary-search"
+                />
+                <ul class="grid grid-cols-1 md:grid-cols-2 gap-2.5" data-testid="demo-glossary-results">
+                  @for (term of glossaryResults(); track term.term) {
+                    <li class="rounded-[10px] border border-border bg-slate-50 px-3.5 py-2.5 space-y-1">
+                      <p class="text-sm font-extrabold text-ink">{{ term.term }}</p>
+                      <p class="text-sm leading-snug text-ink/90">{{ term.definition }}</p>
+                      @if (term.example) {
+                        <p class="text-xs font-medium text-slate">Ej.: {{ term.example }}</p>
+                      }
+                    </li>
+                  } @empty {
+                    <li class="text-sm text-slate md:col-span-2" data-testid="demo-glossary-empty">
+                      Sin resultados.
+                    </li>
+                  }
+                </ul>
+              </div>
+            </section>
+          } @else {
+            <div class="mx-auto max-w-7xl p-3 lg:p-4 print:hidden">
+              @if (step(); as s) {
+                @let activeWindow = actionWindow() ?? s.window;
+                <article
+                  class="credi-card p-4 lg:p-5 space-y-4"
+                  aria-label="Paso actual"
+                  data-testid="demo-step-card"
+                >
+                  <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span class="font-extrabold text-emerald" data-testid="demo-step-counter">
+                      {{ stepCounterText() }}
+                    </span>
+                    <span class="text-slate" data-testid="demo-step-section">{{ s.section }}</span>
+                    <span
+                      class="rounded-full px-2.5 py-0.5 font-bold"
+                      [class]="windowClass(activeWindow)"
+                      data-testid="demo-step-window"
+                      >{{ windowLabel(activeWindow) }}</span
+                    >
+                    @if (s.targetTimeRange) {
+                      <span
+                        class="rounded-full px-2.5 py-0.5 font-mono font-bold bg-slate-100 text-ink tabular-nums"
+                        data-testid="demo-step-time-range"
+                      >
+                        {{ s.targetTimeRange }}
+                      </span>
+                    }
 
-                <h2 class="mt-1.5 text-2xl font-extrabold leading-tight" data-testid="demo-step-title">
-                  {{ s.title }}
-                </h2>
+                    <div class="ml-auto flex flex-wrap items-center gap-2">
+                      <span
+                        class="rounded-full px-2.5 py-0.5 text-xs font-bold"
+                        [class]="tabHintClass()"
+                        role="status"
+                        data-testid="demo-visible-tab"
+                        >{{ visibleTabText() }}</span
+                      >
+                      @if (s.route && activeWindow !== 'preparacion') {
+                        <button
+                          type="button"
+                          (click)="openViewInTab()"
+                          data-testid="demo-open-view-btn"
+                          class="min-h-[32px] px-3 rounded-[10px] border border-emerald bg-emerald-soft text-emerald text-xs font-bold hover:bg-emerald hover:text-white transition-colors"
+                        >
+                          Abrir vista en pestaña
+                        </button>
+                      }
+                    </div>
+                  </div>
 
-                <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                  <span
-                    class="rounded-full px-2.5 py-0.5 text-xs font-bold"
-                    [class]="tabHintClass()"
-                    role="status"
-                    data-testid="demo-visible-tab"
-                    >{{ visibleTabText() }}</span
-                  >
-                  @if (s.route) {
-                    <span class="text-slate">
-                      Ruta:
+                  <div class="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 class="text-2xl font-extrabold leading-tight" data-testid="demo-step-title">
+                      {{ s.title }}
+                    </h2>
+                    @if (s.route) {
                       <code
-                        class="font-mono bg-slate-100 rounded px-1.5 py-0.5 text-ink"
+                        class="text-xs font-mono bg-slate-100 rounded px-2 py-0.5 text-slate"
                         data-testid="demo-step-route"
                         >{{ s.route }}</code
                       >
-                    </span>
-                    @if (activeWindow !== 'preparacion') {
-                      <button
-                        type="button"
-                        (click)="openViewInTab()"
-                        data-testid="demo-open-view-btn"
-                        class="min-h-[34px] px-3 rounded-[10px] border border-emerald bg-emerald-soft text-emerald text-xs font-bold hover:bg-emerald hover:text-white transition-colors"
-                      >
-                        Abrir vista en pestaña
-                      </button>
                     }
-                  }
-                </div>
-
-                @if (s.login; as lg) {
-                  <div
-                    class="mt-2 rounded-[10px] border border-border bg-slate-50 px-3 py-2 text-sm space-y-1"
-                    data-testid="demo-step-login"
-                  >
-                    <p class="text-[11px] font-bold uppercase tracking-wide text-slate">
-                      Ingreso · {{ lg.profile }}
-                    </p>
-                    <div class="flex items-center gap-2">
-                      <span class="w-14 text-slate">Usuario</span>
-                      <code class="font-mono font-bold break-all" data-testid="demo-login-user">{{ lg.user }}</code>
-                      <button
-                        type="button"
-                        (click)="copy(lg.user, 'Usuario')"
-                        data-testid="demo-copy-user"
-                        class="ml-auto min-h-[36px] px-3 rounded-[10px] border border-border bg-white text-xs font-semibold hover:bg-slate-100"
-                        aria-label="Copiar usuario"
-                      >
-                        Copiar
-                      </button>
-                    </div>
-                    <div class="flex items-center gap-2">
-                      <span class="w-14 text-slate">Clave</span>
-                      <code class="font-mono font-bold break-all" data-testid="demo-login-password">{{
-                        lg.password
-                      }}</code>
-                      <button
-                        type="button"
-                        (click)="copy(lg.password, 'Clave')"
-                        data-testid="demo-copy-password"
-                        class="ml-auto min-h-[36px] px-3 rounded-[10px] border border-border bg-white text-xs font-semibold hover:bg-slate-100"
-                        aria-label="Copiar clave"
-                      >
-                        Copiar
-                      </button>
-                    </div>
                   </div>
-                }
 
-                @if (activeVoucher(); as voucher) {
-                  <div
-                    class="mt-3 rounded-[10px] border border-indigo-200 bg-indigo-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
-                    data-testid="demo-voucher-banner"
-                  >
-                    <div class="text-xs">
-                      <p class="font-extrabold text-indigo-950">{{ voucher.label }}</p>
-                      <p class="text-indigo-800">Listo para mostrar como respaldo en vivo.</p>
-                    </div>
-                    <button
-                      type="button"
-                      (click)="openVoucherModal(voucher)"
-                      data-testid="demo-voucher-btn"
-                      class="min-h-[38px] px-3 rounded-[10px] bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
-                    >
-                      Ver voucher Yape/Plin preparado
-                    </button>
-                  </div>
-                }
-
-                <section class="mt-3" aria-labelledby="demo-hacer">
-                  <h3 id="demo-hacer" class="text-xs font-extrabold tracking-wider text-emerald">HACER</h3>
-                  <ol class="mt-1 space-y-1" data-testid="demo-actions">
-                    @for (action of s.actions; track action.id; let i = $index) {
-                      <li>
-                        <button
-                          type="button"
-                          (click)="goToAction(i)"
-                          [attr.data-testid]="'demo-action-' + i"
-                          [attr.aria-current]="i === actionIndex() ? 'step' : null"
-                          class="w-full text-left rounded-[10px] border px-3 py-2 flex gap-2 items-start"
-                          [class.border-emerald]="i === actionIndex()"
-                          [class.bg-emerald-soft]="i === actionIndex()"
-                          [class.border-border]="i !== actionIndex()"
-                          [class.opacity-50]="i < actionIndex()"
+                  <div class="grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] gap-5 items-start">
+                    <!-- Left: large uncropped guide capture + compact on-screen actions + credentials/voucher -->
+                    <div class="space-y-3 min-w-0">
+                      @if (activeGuideImage(); as guideImg) {
+                        <section
+                          class="rounded-xl border border-slate-200 bg-white p-3 space-y-2"
+                          aria-label="Guía visual"
+                          data-testid="demo-guide-card"
                         >
-                          <span
-                            class="w-5 shrink-0 text-xs font-extrabold tabular-nums pt-0.5"
-                            [class.text-emerald]="i === actionIndex()"
-                            >{{ i < actionIndex() ? '✓' : i + 1 }}</span
-                          >
-                          <span
-                            class="flex-1 text-[15px] leading-snug"
-                            [class.font-bold]="i === actionIndex()"
-                            [class.line-through]="i < actionIndex()"
-                            >{{ action.do }}</span
-                          >
-                        </button>
-                      </li>
-                    }
-                  </ol>
-                </section>
-
-                @if (action(); as a) {
-                  <section
-                    class="mt-3 rounded-[10px] border border-border bg-white p-3 space-y-2"
-                    aria-label="Acción actual"
-                    data-testid="demo-current-action"
-                  >
-                    @if (a.fields && a.fields.length > 0) {
-                      <ul class="space-y-1.5" data-testid="demo-fields">
-                        @for (f of a.fields; track $index) {
-                          <li
-                            class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] bg-slate-50 px-2.5 py-1.5"
-                            [attr.data-testid]="'demo-field-' + $index"
-                          >
-                            <span class="text-sm text-slate">{{ f.label }}</span>&ngsp;<span aria-hidden="true" class="text-slate">→</span>&ngsp;<code class="font-mono text-base font-bold break-all">{{ f.value }}</code>
+                          <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate">Guía visual</h3>
                             <button
                               type="button"
-                              (click)="copy(f.value, f.label)"
-                              [attr.data-testid]="'demo-copy-field-' + $index"
+                              (click)="openGuideModal()"
+                              data-testid="demo-guide-zoom-btn"
+                              class="min-h-[30px] px-2.5 rounded-[8px] border border-border bg-white text-xs font-semibold hover:bg-slate-100"
+                            >
+                              Ampliar guía
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            (click)="openGuideModal()"
+                            class="w-full block text-left rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald"
+                          >
+                            @if (!isImageFailed(guideImg)) {
+                              <img
+                                [src]="guideImg"
+                                [alt]="activeGuideCaption() ?? s.title"
+                                (error)="markImageFailed(guideImg)"
+                                class="w-full h-auto max-h-[58vh] object-contain rounded-lg border border-slate-200 bg-slate-50"
+                                data-testid="demo-guide-thumb"
+                              />
+                            } @else {
+                              <div
+                                class="px-3 py-6 text-xs text-slate text-center rounded-lg border border-slate-200 bg-slate-50"
+                                data-testid="demo-guide-fallback"
+                              >
+                                Captura guía pendiente (<code class="font-mono">{{ guideImg }}</code>)
+                              </div>
+                            }
+                          </button>
+                          @if (activeGuideCaption(); as caption) {
+                            <p class="text-xs font-semibold text-slate" data-testid="demo-guide-caption">
+                              {{ caption }}
+                            </p>
+                          }
+                        </section>
+                      }
+
+                      @if (s.login; as lg) {
+                        <div
+                          class="rounded-[10px] border border-border bg-slate-50 px-3 py-2 text-sm space-y-1"
+                          data-testid="demo-step-login"
+                        >
+                          <p class="text-[11px] font-bold uppercase tracking-wide text-slate">
+                            Acceso · {{ lg.profile }}
+                          </p>
+                          <div class="flex items-center gap-2">
+                            <span class="w-14 text-slate">Usuario</span>
+                            <code class="font-mono font-bold break-all" data-testid="demo-login-user">{{ lg.user }}</code>
+                            <button
+                              type="button"
+                              (click)="copy(lg.user, 'Usuario')"
+                              data-testid="demo-copy-user"
                               class="ml-auto min-h-[32px] px-2.5 rounded-[8px] border border-border bg-white text-xs font-semibold hover:bg-slate-100"
-                              [attr.aria-label]="'Copiar ' + f.label"
+                              aria-label="Copiar usuario"
                             >
                               Copiar
                             </button>
-                          </li>
-                        }
-                      </ul>
-                    }
-
-                    @if (a.press) {
-                      <p class="text-base font-extrabold" data-testid="demo-press">
-                        Pulsa «{{ a.press }}»
-                      </p>
-                    }
-
-                    @if (autofill(); as af) {
-                      <div class="flex flex-wrap items-center gap-2">
-                        <span
-                          class="rounded-full px-3 py-1 text-xs font-bold"
-                          [class]="autofillClass(af.kind)"
-                          role="status"
-                          [attr.data-autofill]="af.kind"
-                          data-testid="demo-autofill-status"
-                          >{{ af.text }}</span
-                        >
-                        @if (hasAutomation()) {
-                          <button
-                            type="button"
-                            (click)="repeatAction()"
-                            data-testid="demo-autofill-backup-inline"
-                            class="min-h-[36px] px-3 rounded-[10px] border border-border bg-white text-xs font-semibold hover:bg-slate-50"
-                          >
-                            Auto-llenar (respaldo)
-                          </button>
-                        }
-                      </div>
-                      @if (af.manualFields.length > 0) {
-                        <ul class="space-y-0.5 text-sm font-semibold text-red-900" data-testid="demo-autofill-manual">
-                          @for (f of af.manualFields; track $index) {
-                            <li>Llénalo a mano: {{ f.label }} → {{ f.value }}</li>
-                          }
-                        </ul>
-                      }
-                    }
-                  </section>
-                }
-
-                @if (activeGuideImage(); as guideImg) {
-                  <section
-                    class="mt-3 rounded-[10px] border border-border bg-slate-50 p-2.5"
-                    aria-label="Guía visual"
-                    data-testid="demo-guide-card"
-                  >
-                    <div class="flex items-center justify-between gap-2 mb-1.5">
-                      <h3 class="text-xs font-extrabold tracking-wider text-slate">GUÍA VISUAL</h3>
-                      <button
-                        type="button"
-                        (click)="openGuideModal()"
-                        data-testid="demo-guide-zoom-btn"
-                        class="min-h-[30px] px-2.5 rounded-[8px] border border-border bg-white text-xs font-semibold hover:bg-slate-100"
-                      >
-                        Ampliar guía
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      (click)="openGuideModal()"
-                      class="w-full text-left rounded-[8px] overflow-hidden border border-border bg-white block"
-                    >
-                      @if (!isImageFailed(guideImg)) {
-                        <img
-                          [src]="guideImg"
-                          [alt]="activeGuideCaption() ?? s.title"
-                          (error)="markImageFailed(guideImg)"
-                          class="w-full max-h-40 object-cover object-top"
-                          data-testid="demo-guide-thumb"
-                        />
-                      } @else {
-                        <div
-                          class="px-3 py-4 text-xs text-slate text-center bg-slate-100"
-                          data-testid="demo-guide-fallback"
-                        >
-                          Captura guía pendiente (<code class="font-mono">{{ guideImg }}</code>)
+                          </div>
+                          <div class="flex items-center gap-2">
+                            <span class="w-14 text-slate">Clave</span>
+                            <code class="font-mono font-bold break-all" data-testid="demo-login-password">{{
+                              lg.password
+                            }}</code>
+                            <button
+                              type="button"
+                              (click)="copy(lg.password, 'Clave')"
+                              data-testid="demo-copy-password"
+                              class="ml-auto min-h-[32px] px-2.5 rounded-[8px] border border-border bg-white text-xs font-semibold hover:bg-slate-100"
+                              aria-label="Copiar clave"
+                            >
+                              Copiar
+                            </button>
+                          </div>
                         </div>
                       }
-                    </button>
-                    @if (activeGuideCaption(); as caption) {
-                      <p class="mt-1.5 text-xs font-semibold text-slate" data-testid="demo-guide-caption">
-                        {{ caption }}
-                      </p>
-                    }
-                  </section>
-                }
 
-                @if (s.covers && s.covers.length > 0) {
-                  <ul class="mt-3 flex flex-wrap gap-1.5" data-testid="demo-covers" aria-label="Cubre">
-                    @for (c of s.covers; track $index) {
-                      <li class="rounded-full bg-slate-100 text-slate-900 px-2.5 py-0.5 text-xs font-semibold">
-                        {{ c }}
-                      </li>
-                    }
-                  </ul>
-                }
-
-                <p class="mt-3 text-xs text-slate" data-testid="demo-restore-hint">{{ restoreHint() }}</p>
-              </article>
-
-              <!-- Right: DECIR, MOSTRAR, Si preguntan, Glosario -->
-              <section class="min-h-0 lg:overflow-y-auto space-y-3" aria-label="Qué decir y mostrar">
-                <div class="credi-card p-4">
-                  <h3 class="text-xs font-extrabold tracking-wider text-emerald">DECIR</h3>
-                  <blockquote class="mt-1 border-l-4 border-emerald pl-3 leading-snug whitespace-pre-line" [class]="actionIndex() > 0 && actionSay() ? 'text-base text-slate' : 'text-xl 2xl:text-2xl'" data-testid="demo-say">“{{ s.say }}”</blockquote>
-                  @if (actionSay(); as say) {
-                    <blockquote class="mt-2 border-l-4 border-indigo-400 pl-3 text-xl 2xl:text-2xl font-semibold leading-snug whitespace-pre-line" data-testid="demo-action-say">“{{ say }}”</blockquote>
-                  }
-                </div>
-
-                <div class="credi-card p-4" [hidden]="shownFigures().length === 0">
-                  <h3 class="text-xs font-extrabold tracking-wider text-emerald">MOSTRAR</h3>
-                  <ul class="mt-1 space-y-1.5" data-testid="demo-show">
-                    @for (item of shownFigures(); track $index) {
-                      <li class="text-2xl 2xl:text-3xl font-extrabold leading-tight tabular-nums">{{ item }}</li>
-                    }
-                  </ul>
-                </div>
-
-                @if (s.ifAsked && s.ifAsked.length > 0) {
-                  <div class="credi-card p-3" data-testid="demo-if-asked">
-                    <h3 class="text-xs font-extrabold tracking-wider text-emerald">SI PREGUNTAN</h3>
-                    <div class="mt-1 space-y-1">
-                      @for (qa of s.ifAsked; track $index) {
-                        <details class="rounded-[10px] border border-border" [attr.data-testid]="'demo-qa-' + $index">
-                          <summary class="min-h-[40px] px-3 py-2 cursor-pointer text-sm font-bold">
-                            {{ qa.q }}
-                          </summary>
-                          <p class="px-3 pb-3 text-base leading-snug">{{ qa.a }}</p>
-                        </details>
+                      @if (activeVoucher(); as voucher) {
+                        <div
+                          class="rounded-[10px] border border-indigo-200 bg-indigo-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                          data-testid="demo-voucher-banner"
+                        >
+                          <div class="text-xs">
+                            <p class="font-extrabold text-indigo-950">{{ voucher.label }}</p>
+                            <p class="text-indigo-800">Comprobante listo para mostrar como respaldo en vivo.</p>
+                          </div>
+                          <button
+                            type="button"
+                            (click)="openVoucherModal(voucher)"
+                            data-testid="demo-voucher-btn"
+                            class="min-h-[36px] px-3 rounded-[10px] bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+                          >
+                            Ver voucher preparado
+                          </button>
+                        </div>
                       }
-                    </div>
-                  </div>
-                }
 
-                <div class="credi-card p-3" data-testid="demo-glossary">
-                  <label for="demo-glossary-search" class="text-xs font-extrabold tracking-wider text-emerald">
-                    GLOSARIO
-                  </label>
-                  <input
-                    id="demo-glossary-search"
-                    type="search"
-                    class="credi-input mt-1"
-                    placeholder="Buscar término"
-                    autocomplete="off"
-                    [value]="glossaryQuery()"
-                    (input)="onGlossaryInput($event)"
-                    data-testid="demo-glossary-search"
-                  />
-                  <ul class="mt-2 space-y-2" data-testid="demo-glossary-results">
-                    @for (term of glossaryResults(); track term.term) {
-                      <li class="rounded-[10px] bg-slate-50 px-3 py-2">
-                        <p class="text-sm font-extrabold">{{ term.term }}</p>
-                        <p class="text-base leading-snug">{{ term.definition }}</p>
-                        @if (term.example) {
-                          <p class="mt-0.5 text-sm text-slate">Ej.: {{ term.example }}</p>
+                      <section class="rounded-xl border border-border bg-white p-3 space-y-2" aria-labelledby="demo-hacer">
+                        <h3 id="demo-hacer" class="text-xs font-extrabold uppercase tracking-wider text-emerald">
+                          Acción en pantalla
+                        </h3>
+                        <ol class="space-y-1.5" data-testid="demo-actions">
+                          @for (action of s.actions; track action.id; let i = $index) {
+                            <li>
+                              <button
+                                type="button"
+                                (click)="goToAction(i)"
+                                [attr.data-testid]="'demo-action-' + i"
+                                [attr.aria-current]="i === actionIndex() ? 'step' : null"
+                                class="w-full text-left rounded-[10px] border px-3 py-1.5 flex gap-2 items-start transition-colors"
+                                [class.border-emerald]="i === actionIndex()"
+                                [class.bg-emerald-soft]="i === actionIndex()"
+                                [class.border-border]="i !== actionIndex()"
+                                [class.opacity-50]="i < actionIndex()"
+                              >
+                                <span
+                                  class="w-5 shrink-0 text-xs font-extrabold tabular-nums pt-0.5"
+                                  [class.text-emerald]="i === actionIndex()"
+                                  >{{ i < actionIndex() ? '✓' : i + 1 }}</span
+                                >
+                                <span
+                                  class="flex-1 text-sm leading-snug"
+                                  [class.font-bold]="i === actionIndex()"
+                                  [class.line-through]="i < actionIndex()"
+                                  >{{ action.do }}</span
+                                >
+                              </button>
+                            </li>
+                          }
+                        </ol>
+
+                        @if (action(); as a) {
+                          <div class="pt-1 space-y-2" aria-label="Acción actual" data-testid="demo-current-action">
+                            @if (a.fields && a.fields.length > 0) {
+                              <ul class="space-y-1" data-testid="demo-fields">
+                                @for (f of a.fields; track $index) {
+                                  <li
+                                    class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] bg-slate-50 px-2.5 py-1.5"
+                                    [attr.data-testid]="'demo-field-' + $index"
+                                  >
+                                    <span class="text-xs text-slate">{{ f.label }}</span>&ngsp;<span
+                                      aria-hidden="true"
+                                      class="text-slate"
+                                      >→</span
+                                    >&ngsp;<code class="font-mono text-sm font-bold break-all">{{ f.value }}</code>
+                                    <button
+                                      type="button"
+                                      (click)="copy(f.value, f.label)"
+                                      [attr.data-testid]="'demo-copy-field-' + $index"
+                                      class="ml-auto min-h-[30px] px-2.5 rounded-[8px] border border-border bg-white text-xs font-semibold hover:bg-slate-100"
+                                      [attr.aria-label]="'Copiar ' + f.label"
+                                    >
+                                      Copiar
+                                    </button>
+                                  </li>
+                                }
+                              </ul>
+                            }
+
+                            @if (a.press) {
+                              <p class="text-sm font-extrabold text-ink" data-testid="demo-press">
+                                Pulsa «{{ a.press }}»
+                              </p>
+                            }
+
+                            @if (autofill(); as af) {
+                              <div class="flex flex-wrap items-center gap-2">
+                                <span
+                                  class="rounded-full px-2.5 py-0.5 text-xs font-bold"
+                                  [class]="autofillClass(af.kind)"
+                                  role="status"
+                                  [attr.data-autofill]="af.kind"
+                                  data-testid="demo-autofill-status"
+                                  >{{ af.text }}</span
+                                >
+                                @if (hasAutomation()) {
+                                  <button
+                                    type="button"
+                                    (click)="repeatAction()"
+                                    data-testid="demo-autofill-backup-inline"
+                                    class="min-h-[32px] px-2.5 rounded-[8px] border border-border bg-white text-xs font-semibold hover:bg-slate-50"
+                                  >
+                                    Auto-llenar (respaldo)
+                                  </button>
+                                }
+                              </div>
+                              @if (af.manualFields.length > 0) {
+                                <ul
+                                  class="space-y-0.5 text-xs font-semibold text-red-900"
+                                  data-testid="demo-autofill-manual"
+                                >
+                                  @for (f of af.manualFields; track $index) {
+                                    <li>Llénalo a mano: {{ f.label }} → {{ f.value }}</li>
+                                  }
+                                </ul>
+                              }
+                            }
+                          </div>
                         }
-                      </li>
-                    } @empty {
-                      <li class="text-sm text-slate" data-testid="demo-glossary-empty">Sin resultados.</li>
-                    }
-                  </ul>
-                </div>
-              </section>
-            } @else {
-              <p class="credi-card p-4 text-sm lg:col-span-2" data-testid="demo-empty">
-                No hay pasos en el guion.
-              </p>
-            }
-          </div>
+                      </section>
+                    </div>
+
+                    <!-- Right: single unified spoken script + clickable term chips + key figures + Q&A -->
+                    <section class="space-y-3 min-w-0" aria-label="Qué decir y mostrar">
+                      <div class="rounded-xl border border-emerald/25 bg-emerald-soft/25 p-4 space-y-3">
+                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald">
+                          DI ESTO EN VOZ ALTA
+                        </h3>
+                        <blockquote
+                          class="border-l-4 border-emerald pl-3.5 text-lg xl:text-xl font-medium leading-relaxed text-ink whitespace-pre-line"
+                          data-testid="demo-say"
+                        >
+                          “{{ unifiedSay() }}”
+                        </blockquote>
+
+                        @if (resolvedTerms().length > 0) {
+                          <div class="pt-1 space-y-2" data-testid="demo-terms-section">
+                            <p class="text-[11px] font-bold uppercase tracking-wide text-slate">
+                              Conceptos clave (toca para repasar)
+                            </p>
+                            <div class="flex flex-wrap gap-1.5" data-testid="demo-term-chips">
+                              @for (item of resolvedTerms(); track item.chip; let i = $index) {
+                                <button
+                                  type="button"
+                                  (click)="toggleTermChip(item.chip)"
+                                  [attr.data-testid]="'demo-term-chip-' + i"
+                                  [attr.aria-pressed]="activeTermChip() === item.chip"
+                                  class="min-h-[30px] rounded-full border px-2.5 py-0.5 text-xs font-bold transition-colors"
+                                  [class]="
+                                    activeTermChip() === item.chip
+                                      ? 'border-emerald bg-emerald text-white'
+                                      : 'border-emerald/40 bg-white text-emerald hover:bg-emerald-soft'
+                                  "
+                                >
+                                  {{ item.chip }}
+                                </button>
+                              }
+                            </div>
+
+                            @if (selectedTermEntry(); as term) {
+                              <div
+                                class="rounded-lg border border-emerald/30 bg-white p-3 text-sm space-y-1 shadow-sm"
+                                data-testid="demo-term-panel"
+                              >
+                                <div class="flex items-start justify-between gap-2">
+                                  <p class="font-extrabold text-ink">{{ term.term }}</p>
+                                  <button
+                                    type="button"
+                                    (click)="activeTermChip.set(null)"
+                                    data-testid="demo-term-close"
+                                    class="text-xs font-semibold text-slate hover:text-ink"
+                                    aria-label="Cerrar explicación"
+                                  >
+                                    Cerrar
+                                  </button>
+                                </div>
+                                <p class="leading-snug text-ink/90">{{ term.definition }}</p>
+                                @if (term.example) {
+                                  <p class="text-xs font-medium text-slate">Ej.: {{ term.example }}</p>
+                                }
+                              </div>
+                            }
+                          </div>
+                        }
+                      </div>
+
+                      <div
+                        class="rounded-xl border border-border bg-white p-4 space-y-1.5"
+                        [hidden]="shownFigures().length === 0"
+                      >
+                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald">
+                          Cifras clave en pantalla
+                        </h3>
+                        <ul class="space-y-1" data-testid="demo-show">
+                          @for (item of shownFigures(); track $index) {
+                            <li class="text-lg xl:text-xl font-extrabold leading-snug tabular-nums">{{ item }}</li>
+                          }
+                        </ul>
+                      </div>
+
+                      @if (s.ifAsked && s.ifAsked.length > 0) {
+                        <div class="rounded-xl border border-border bg-white p-3 space-y-1.5" data-testid="demo-if-asked">
+                          <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald">Si preguntan</h3>
+                          <div class="space-y-1">
+                            @for (qa of s.ifAsked; track $index) {
+                              <details class="rounded-[10px] border border-border" [attr.data-testid]="'demo-qa-' + $index">
+                                <summary class="min-h-[38px] px-3 py-1.5 cursor-pointer text-sm font-bold">
+                                  {{ qa.q }}
+                                </summary>
+                                <p class="px-3 pb-3 text-sm leading-snug text-ink/90">{{ qa.a }}</p>
+                              </details>
+                            }
+                          </div>
+                        </div>
+                      }
+                    </section>
+                  </div>
+                </article>
+              } @else {
+                <p class="credi-card p-4 text-sm" data-testid="demo-empty">
+                  No hay pasos en esta sección del guion.
+                </p>
+              }
+            </div>
+          }
         } @else {
           <section class="mx-auto max-w-4xl p-3 print:p-0" aria-label="Guion completo" data-testid="demo-full-script">
             <div class="flex items-center justify-between gap-2 mb-3 print:hidden">
-              <h2 class="text-lg font-extrabold">Guion completo ({{ steps.length }} pasos)</h2>
+              <h2 class="text-lg font-extrabold">Guion completo ({{ steps().length }} pasos)</h2>
               <button
                 type="button"
                 (click)="printScript()"
@@ -753,7 +739,7 @@ const MAX_GLOSSARY_RESULTS = 12;
             </div>
             <h2 class="hidden print:block text-lg font-extrabold mb-2">Credi · Guion de demo</h2>
             <ol class="space-y-3">
-              @for (s of steps; track s.id; let i = $index) {
+              @for (s of steps(); track s.id; let i = $index) {
                 <li
                   class="credi-card p-3 text-sm break-inside-avoid print:border-slate-400"
                   [attr.data-testid]="'demo-full-step-' + i"
@@ -766,13 +752,6 @@ const MAX_GLOSSARY_RESULTS = 12;
                     @if (s.extraOnly) {
                       · <strong>Extra</strong>
                     }
-                    @if (s.optional) {
-                      · <strong>Opcional</strong>
-                    }
-                    @if (s.mutates) {
-                      · ✎ Modifica datos
-                    }
-                    · ≈ {{ s.minutes }} min
                   </p>
                   <h3 class="text-base font-extrabold">{{ s.title }}</h3>
                   @if (s.route) {
@@ -780,13 +759,13 @@ const MAX_GLOSSARY_RESULTS = 12;
                   }
                   @if (s.login; as lg) {
                     <p class="text-xs text-slate">
-                      Ingreso ({{ lg.profile }}): <code class="font-mono">{{ lg.user }}</code> ·
+                      Acceso ({{ lg.profile }}): <code class="font-mono">{{ lg.user }}</code> ·
                       <code class="font-mono">{{ lg.password }}</code>
                     </p>
                   }
-                  <p class="mt-1 text-xs font-extrabold text-emerald">DECIR</p>
-                  <p class="italic whitespace-pre-line">“{{ s.say }}”</p>
-                  <p class="mt-1 text-xs font-extrabold text-emerald">HACER</p>
+                  <p class="mt-1 text-xs font-extrabold text-emerald">DI ESTO EN VOZ ALTA</p>
+                  <p class="whitespace-pre-line">“{{ s.say }}”</p>
+                  <p class="mt-1 text-xs font-extrabold text-emerald">ACCIÓN EN PANTALLA</p>
                   <ol class="list-decimal pl-5 space-y-1">
                     @for (a of s.actions; track a.id) {
                       <li>
@@ -806,25 +785,17 @@ const MAX_GLOSSARY_RESULTS = 12;
                         @if (a.press) {
                           <p class="font-bold">Pulsa «{{ a.press }}»</p>
                         }
-                        @if (a.say) {
-                          <p class="italic whitespace-pre-line">Decir: “{{ a.say }}”</p>
-                        }
-                        @if (a.show && a.show.length > 0) {
-                          <ul class="list-disc pl-5 font-bold">
-                            @for (item of a.show; track $index) {
-                              <li>{{ item }}</li>
-                            }
-                          </ul>
-                        }
                       </li>
                     }
                   </ol>
-                  <p class="mt-1 text-xs font-extrabold text-emerald">MOSTRAR</p>
-                  <ul class="list-disc pl-5 font-bold">
-                    @for (item of s.show; track $index) {
-                      <li>{{ item }}</li>
-                    }
-                  </ul>
+                  @if (s.show.length > 0) {
+                    <p class="mt-1 text-xs font-extrabold text-emerald">CIFRAS CLAVE</p>
+                    <ul class="list-disc pl-5 font-bold">
+                      @for (item of s.show; track $index) {
+                        <li>{{ item }}</li>
+                      }
+                    </ul>
+                  }
                   @if (s.ifAsked && s.ifAsked.length > 0) {
                     <p class="mt-1 text-xs font-extrabold text-emerald">SI PREGUNTAN</p>
                     <ul class="space-y-1">
@@ -836,9 +807,6 @@ const MAX_GLOSSARY_RESULTS = 12;
                       }
                     </ul>
                   }
-                  @if (s.covers && s.covers.length > 0) {
-                    <p class="mt-1 text-xs text-slate">Cubre: {{ s.covers.join(' · ') }}</p>
-                  }
                 </li>
               }
             </ol>
@@ -846,7 +814,95 @@ const MAX_GLOSSARY_RESULTS = 12;
         }
       </main>
 
-      @if (view() === 'paso') {
+      <!-- Hidden-by-default step drawer overlay (works identically on desktop and mobile) -->
+      @if (listOpen()) {
+        <div class="fixed inset-0 z-40 flex print:hidden" data-testid="demo-list-backdrop">
+          <aside
+            class="w-80 max-w-[90vw] h-full flex flex-col bg-white border-r border-border shadow-xl min-h-0"
+            aria-label="Lista de pasos"
+            data-testid="demo-list-panel"
+          >
+            <div class="shrink-0 flex items-center justify-between gap-2 px-3 py-2 border-b border-border">
+              <h2 class="text-sm font-extrabold">
+                {{ track() === 'main' ? 'Pasos Expo' : 'Extra / Preguntas' }}
+              </h2>
+              <span class="text-xs font-semibold text-slate tabular-nums" data-testid="demo-progress-text">
+                {{ trackPosition() + 1 }}/{{ visibleItems().length }}
+              </span>
+              <button
+                type="button"
+                (click)="listOpen.set(false)"
+                data-testid="demo-list-close"
+                class="min-h-[36px] px-3 rounded-[10px] text-xs font-semibold border border-border hover:bg-slate-100"
+              >
+                Cerrar
+              </button>
+            </div>
+            <div class="shrink-0 h-1.5 bg-slate-100" aria-hidden="true">
+              <div
+                class="h-full bg-emerald transition-all"
+                [style.width.%]="progressPercent()"
+                data-testid="demo-progress"
+              ></div>
+            </div>
+            <ol class="flex-1 min-h-0 overflow-y-auto">
+              @for (group of groups(); track group.items[0].globalIndex) {
+                <li>
+                  <p class="sticky top-0 bg-slate-50 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-slate border-b border-border">
+                    {{ group.section }}
+                  </p>
+                  <ol>
+                    @for (item of group.items; track item.globalIndex) {
+                      <li>
+                        <button
+                          type="button"
+                          (click)="jump(item.globalIndex)"
+                          [attr.data-testid]="'demo-list-item-' + item.globalIndex"
+                          [attr.aria-current]="item.globalIndex === index() ? 'step' : null"
+                          class="w-full min-h-[40px] text-left px-3 py-1.5 flex items-center gap-2 border-b border-border hover:bg-slate-50"
+                          [class.bg-emerald-soft]="item.globalIndex === index()"
+                          [class.opacity-60]="item.trackIndex < trackPosition()"
+                        >
+                          <span class="w-6 text-[11px] font-mono text-slate shrink-0">
+                            {{ item.trackIndex < trackPosition() ? '✓' : (track() === 'extra' ? 'E' + (item.trackIndex + 1) : item.trackIndex) }}
+                          </span>
+                          <span
+                            class="flex-1 text-[13px] leading-snug"
+                            [class.font-extrabold]="item.globalIndex === index()"
+                            [class.font-semibold]="item.globalIndex !== index()"
+                            >{{ item.step.title }}</span
+                          >
+                          @if (item.step.optional) {
+                            <span class="rounded-full bg-amber-100 text-amber-900 px-1.5 py-0.5 text-[10px] font-bold"
+                              >Opcional</span
+                            >
+                          }
+                          @if (hasCheckpoint(item.globalIndex)) {
+                            <span
+                              class="text-[10px] font-bold text-emerald"
+                              [attr.data-testid]="'demo-list-saved-' + item.globalIndex"
+                              title="Hay un punto de restauración"
+                              >● Punto</span
+                            >
+                          }
+                        </button>
+                      </li>
+                    }
+                  </ol>
+                </li>
+              }
+            </ol>
+          </aside>
+          <button
+            type="button"
+            class="flex-1 bg-black/30"
+            (click)="listOpen.set(false)"
+            aria-label="Cerrar lista de pasos"
+          ></button>
+        </div>
+      }
+
+      @if (view() === 'paso' && activeTab() !== 'glossary') {
         <nav
           class="shrink-0 bg-white border-t border-border px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] print:hidden"
           aria-label="Navegación del guion"
@@ -857,7 +913,7 @@ const MAX_GLOSSARY_RESULTS = 12;
               (click)="prev()"
               [disabled]="!canPrev()"
               data-testid="demo-prev-btn"
-              class="min-h-[56px] px-5 rounded-[12px] border border-border bg-white text-base font-extrabold hover:bg-slate-50 disabled:opacity-40"
+              class="min-h-[52px] px-5 rounded-[12px] border border-border bg-white text-base font-extrabold hover:bg-slate-50 disabled:opacity-40"
             >
               <span aria-hidden="true">◀</span> Anterior
             </button>
@@ -866,7 +922,7 @@ const MAX_GLOSSARY_RESULTS = 12;
               (click)="next()"
               [disabled]="!canNext()"
               data-testid="demo-next-btn"
-              class="min-h-[56px] min-w-[12rem] flex-1 max-w-sm rounded-[12px] bg-emerald text-white text-xl font-extrabold hover:bg-emerald-hover disabled:opacity-40"
+              class="min-h-[52px] min-w-[12rem] flex-1 max-w-sm rounded-[12px] bg-emerald text-white text-xl font-extrabold hover:bg-emerald-hover disabled:opacity-40"
             >
               Siguiente <span aria-hidden="true">▶</span>
             </button>
@@ -875,7 +931,7 @@ const MAX_GLOSSARY_RESULTS = 12;
               (click)="repeatAction()"
               [disabled]="!hasAutomation()"
               data-testid="demo-autofill-btn"
-              class="min-h-[48px] px-3 rounded-[10px] border border-border bg-white text-sm font-bold hover:bg-slate-50 disabled:opacity-50"
+              class="min-h-[44px] px-3 rounded-[10px] border border-border bg-white text-sm font-bold hover:bg-slate-50 disabled:opacity-50"
             >
               Auto-llenar (respaldo)
             </button>
@@ -884,7 +940,7 @@ const MAX_GLOSSARY_RESULTS = 12;
               (click)="askRepeat()"
               [disabled]="!canRepeat()"
               data-testid="demo-repeat-btn"
-              class="min-h-[48px] px-3 rounded-[10px] border border-border bg-white text-sm font-bold hover:bg-slate-50 disabled:opacity-50"
+              class="min-h-[44px] px-3 rounded-[10px] border border-border bg-white text-sm font-bold hover:bg-slate-50 disabled:opacity-50"
             >
               ↺ Repetir este paso
             </button>
@@ -893,7 +949,7 @@ const MAX_GLOSSARY_RESULTS = 12;
               (click)="askReset()"
               [disabled]="!hasValidKey()"
               data-testid="demo-reset-btn"
-              class="min-h-[48px] px-3 rounded-[10px] border border-red-300 bg-white text-sm font-bold text-red-800 hover:bg-red-50 disabled:opacity-50"
+              class="min-h-[44px] px-3 rounded-[10px] border border-red-300 bg-white text-sm font-bold text-red-800 hover:bg-red-50 disabled:opacity-50"
             >
               Reiniciar demo
             </button>
@@ -914,19 +970,19 @@ const MAX_GLOSSARY_RESULTS = 12;
                   (click)="wakeServer()"
                   [disabled]="serverState() === 'waking'"
                   data-testid="demo-wake-btn"
-                  class="min-h-[40px] px-3 rounded-[10px] border border-border bg-white text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"
+                  class="min-h-[38px] px-3 rounded-[10px] border border-border bg-white text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"
                 >
                   Despertar servidor
                 </button>
               }
-              @if (status(); as st) {
-                <p class="text-sm font-bold tabular-nums" data-testid="demo-system-clock" title="Fecha y hora del sistema">
-                  <span data-testid="demo-system-date">{{ formatDate(st.systemDate) }}</span>
+              <p class="text-sm font-bold tabular-nums" data-testid="demo-system-clock" title="Fecha operativa en Lima">
+                <span data-testid="demo-system-date">{{ formatDate(operationalDate()) }}</span>
+                @if (status(); as st) {
                   @if (formatTime(st.systemDateTime); as time) {
                     <span class="text-slate" data-testid="demo-system-time"> · {{ time }}</span>
                   }
-                </p>
-              }
+                }
+              </p>
             </div>
           </div>
           <p class="mt-1 text-[11px] text-muted hidden lg:block">
@@ -1155,24 +1211,47 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   private readonly api = inject(DemoApiService);
   private readonly sync = inject(DemoSyncService);
   private readonly remote = inject(DemoRemoteService);
-  private readonly automation = inject(DEMO_AUTOMATION_MAP);
-  private readonly glossary = inject(DEMO_GLOSSARY_TERMS);
-  protected readonly steps = inject(DEMO_STEPS);
+  private readonly injectedAutomation = inject(DEMO_AUTOMATION_MAP);
+  private readonly injectedGlossary = inject(DEMO_GLOSSARY_TERMS);
+  private readonly injectedSteps = inject(DEMO_STEPS);
 
   private readonly confirmDialog = viewChild<ElementRef<HTMLDialogElement>>('confirmDialog');
   private readonly keyDialog = viewChild<ElementRef<HTMLDialogElement>>('keyDialog');
   private readonly guideDialog = viewChild<ElementRef<HTMLDialogElement>>('guideDialog');
   private readonly voucherDialog = viewChild<ElementRef<HTMLDialogElement>>('voucherDialog');
 
+  private readonly healthOperationalDate = signal<string | null>(null);
+  protected readonly status = signal<DemoStatus | null>(null);
+  protected readonly operationalDate = computed(() =>
+    normalizeOperationalIsoDate(this.status()?.systemDate ?? this.healthOperationalDate() ?? getLimaTodayIso()),
+  );
+
+  protected readonly steps = computed<readonly DemoStep[]>(() =>
+    this.injectedSteps === DEMO_SCRIPT ? buildDemoScript(this.operationalDate()) : this.injectedSteps,
+  );
+  private readonly automation = computed<Readonly<Record<string, readonly DemoOp[]>>>(() =>
+    this.injectedAutomation === DEMO_AUTOMATION
+      ? buildDemoAutomation(this.steps())
+      : this.injectedAutomation,
+  );
+  private readonly glossary = computed<readonly DemoTerm[]>(() =>
+    this.injectedGlossary === DEMO_GLOSSARY
+      ? buildDemoGlossary(this.operationalDate())
+      : this.injectedGlossary,
+  );
+
   protected readonly index = signal(this.readStoredIndex());
   protected readonly actionIndex = signal(this.readStoredActionIndex());
-  protected readonly track = signal<TrackMode>(this.initialTrack());
+  protected readonly activeTab = signal<ConsoleTab>(this.initialTrack());
+  protected readonly track = computed<'main' | 'extra'>(() =>
+    this.activeTab() === 'extra' ? 'extra' : 'main',
+  );
   protected readonly view = signal<ViewMode>('paso');
   protected readonly listOpen = signal(false);
+  protected readonly activeTermChip = signal<string | null>(null);
   protected readonly serverState = signal<ServerState>('waking');
   protected readonly keyState = signal<KeyState>(this.api.key() ? 'checking' : 'none');
   protected readonly keyMessage = signal<string | null>(null);
-  protected readonly status = signal<DemoStatus | null>(null);
   protected readonly toast = signal<ToastMessage | null>(null);
   protected readonly restoring = signal(false);
   protected readonly confirmRequest = signal<ConfirmRequest | null>(null);
@@ -1186,12 +1265,10 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   protected readonly glossaryQuery = signal('');
   protected readonly apiKey = this.api.key;
 
-  protected readonly mainCount = computed(() => this.steps.filter((s) => !s.extraOnly).length);
-  protected readonly extraCount = computed(() => this.steps.filter((s) => !!s.extraOnly).length);
   protected readonly visibleItems = computed<readonly IndexedStep[]>(() => {
     const wantExtra = this.track() === 'extra';
     const list: IndexedStep[] = [];
-    this.steps.forEach((step, globalIndex) => {
+    this.steps().forEach((step, globalIndex) => {
       if (Boolean(step.extraOnly) === wantExtra) {
         list.push({ step, globalIndex, trackIndex: list.length });
       }
@@ -1213,11 +1290,50 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     }
     return `Paso ${pos} de ${Math.max(0, items.length - 1)}`;
   });
+  protected readonly listButtonLabel = computed(() => {
+    const items = this.visibleItems();
+    if (items.length === 0) {
+      return 'Ver pasos';
+    }
+    if (this.track() === 'extra') {
+      return `Pasos ${this.trackPosition() + 1}/${items.length}`;
+    }
+    const maxStep = Math.max(0, items.length - 1);
+    return `Pasos ${this.trackPosition()}/${maxStep}`;
+  });
 
-  protected readonly step = computed<DemoStep | null>(() => this.steps[this.index()] ?? null);
+  protected readonly step = computed<DemoStep | null>(() => {
+    const items = this.visibleItems();
+    if (items.length === 0) {
+      return null;
+    }
+    const current = this.steps()[this.index()];
+    if (current && Boolean(current.extraOnly) === (this.track() === 'extra')) {
+      return current;
+    }
+    return items[0].step;
+  });
   protected readonly action = computed(() => this.step()?.actions[this.actionIndex()] ?? null);
   protected readonly actionWindow = computed(() => this.action()?.window ?? this.step()?.window);
-  protected readonly actionSay = computed(() => this.action()?.say ?? null);
+  protected readonly unifiedSay = computed(() => {
+    const st = this.step();
+    if (!st) {
+      return '';
+    }
+    return st.say;
+  });
+  protected readonly resolvedTerms = computed<readonly ResolvedStepTerm[]>(() => {
+    const chips = this.step()?.terms ?? [];
+    const list = this.glossary();
+    return chips.map((chip) => ({ chip, entry: resolveGlossaryTerm(chip, list) }));
+  });
+  protected readonly selectedTermEntry = computed<DemoTerm | null>(() => {
+    const chip = this.activeTermChip();
+    if (!chip) {
+      return null;
+    }
+    return this.resolvedTerms().find((item) => item.chip === chip)?.entry ?? null;
+  });
   protected readonly shownFigures = computed<readonly string[]>(() => this.action()?.show ?? this.step()?.show ?? []);
   protected readonly activeGuideImage = computed(() => this.action()?.guideImage ?? this.step()?.guideImage ?? null);
   protected readonly activeGuideCaption = computed(
@@ -1241,7 +1357,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   protected readonly preparedVouchers = computed<readonly VoucherInfo[]>(() => {
     const seen = new Set<string>();
     const list: VoucherInfo[] = [];
-    for (const st of this.steps) {
+    for (const st of this.steps()) {
       if (st.voucherImage && !seen.has(st.voucherImage)) {
         seen.add(st.voucherImage);
         const label = st.voucherLabel ?? st.title;
@@ -1283,7 +1399,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   });
   protected readonly hasAutomation = computed(() => {
     const key = this.automationKey();
-    return key !== null && this.actionWindow() !== 'preparacion' && this.automation[key] !== undefined;
+    return key !== null && this.actionWindow() !== 'preparacion' && this.automation()[key] !== undefined;
   });
   protected readonly canNext = computed(() => {
     const step = this.step();
@@ -1317,15 +1433,6 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   protected readonly canRepeat = computed(
     () => this.hasValidKey() && this.checkpointNames().has(demoCheckpointName(this.index())),
   );
-  protected readonly restoreHint = computed(() => {
-    if (!this.hasValidKey()) {
-      return 'Ingresa la clave demo para habilitar la restauración.';
-    }
-    if (!this.canRepeat()) {
-      return 'Este paso aún no tiene punto guardado (se guarda al avanzar hacia él).';
-    }
-    return 'Repetir este paso vuelve la base al momento en que llegaste a él.';
-  });
   protected readonly serverLabel = computed(() => {
     switch (this.serverState()) {
       case 'ready':
@@ -1436,7 +1543,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
       return null;
     }
     const key = this.automationKey();
-    const ops = key ? this.automation[key] : undefined;
+    const ops = key ? this.automation()[key] : undefined;
     return this.action()?.requiresGuest || (ops && opsRequireGuest(ops)) ? 'guest' : window;
   });
 
@@ -1463,17 +1570,15 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
 
   protected readonly glossaryResults = computed<readonly DemoTerm[]>(() => {
     const query = normalizeDemoText(this.glossaryQuery());
-    const all = this.glossary;
+    const all = this.glossary();
     if (!query) {
-      return all.slice(0, MAX_GLOSSARY_RESULTS);
+      return all;
     }
-    return all
-      .filter(
-        (t) =>
-          normalizeDemoText(t.term).includes(query) ||
-          normalizeDemoText(t.definition).includes(query),
-      )
-      .slice(0, MAX_GLOSSARY_RESULTS);
+    return all.filter(
+      (t) =>
+        normalizeDemoText(t.term).includes(query) ||
+        normalizeDemoText(t.definition).includes(query),
+    );
   });
 
   private startedAt = Date.now();
@@ -1517,18 +1622,32 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     }
   }
 
-  // ---------- Track & Navigation ----------
+  // ---------- Tabs & Navigation ----------
 
-  protected switchTrack(targetTrack: TrackMode): void {
-    if (this.track() === targetTrack) {
+  protected selectTab(tab: ConsoleTab): void {
+    this.view.set('paso');
+    if (tab === 'glossary') {
+      this.activeTab.set('glossary');
+      this.listOpen.set(false);
       return;
     }
-    this.remote.cancel();
-    this.track.set(targetTrack);
-    const items = this.visibleItems();
-    if (items.length > 0) {
-      this.setPointer(items[0].globalIndex, 0);
+    const previousTrack = this.track();
+    this.activeTab.set(tab);
+    if (previousTrack !== tab) {
+      this.remote.cancel();
+      const items = this.visibleItems();
+      if (items.length > 0) {
+        this.setPointer(items[0].globalIndex, 0);
+      }
     }
+  }
+
+  protected toggleList(): void {
+    this.listOpen.update((open) => !open);
+  }
+
+  protected toggleTermChip(chip: string): void {
+    this.activeTermChip.update((current) => (current === chip ? null : chip));
   }
 
   /**
@@ -1557,7 +1676,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
 
   /** Moves the pointer back one action (or to the previous step's last action) without automation. */
   prev(): void {
-    if (this.steps.length === 0) {
+    if (this.steps().length === 0) {
       return;
     }
     this.remote.cancel();
@@ -1578,15 +1697,17 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
    * @param target Global step index to show.
    */
   jump(target: number): void {
-    if (this.steps.length === 0) {
+    const allSteps = this.steps();
+    if (allSteps.length === 0) {
       return;
     }
-    const clamped = Math.min(Math.max(target, 0), Math.max(0, this.steps.length - 1));
+    const clamped = Math.min(Math.max(target, 0), Math.max(0, allSteps.length - 1));
     const current = this.index();
-    const targetStep = this.steps[clamped];
-    if (targetStep && Boolean(targetStep.extraOnly) !== (this.track() === 'extra')) {
-      this.track.set(targetStep.extraOnly ? 'extra' : 'main');
+    const targetStep = allSteps[clamped];
+    if (targetStep) {
+      this.activeTab.set(targetStep.extraOnly ? 'extra' : 'main');
     }
+    this.view.set('paso');
     this.remote.cancel();
     this.setPointer(clamped, 0);
     if (clamped > current && this.hasValidKey()) {
@@ -1628,6 +1749,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     }
     if (
       this.view() !== 'paso' ||
+      this.activeTab() === 'glossary' ||
       this.listOpen() ||
       this.restoring() ||
       this.confirmRequest() !== null ||
@@ -1672,14 +1794,18 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   private runAutomation(): void {
     const window = this.actionWindow();
     const key = this.automationKey();
-    if (!window || !key || !this.hasAutomation() || window === 'preparacion') {
+    const ops = key ? this.automation()[key] : undefined;
+    if (!window || !key || !ops || window === 'preparacion') {
       this.remote.cancel();
       return;
     }
-    this.remote.run(key, window, this.automation[key]);
+    this.remote.run(key, window, ops);
   }
 
   private setPointer(stepIndex: number, actionIndex: number): void {
+    if (this.index() !== stepIndex) {
+      this.activeTermChip.set(null);
+    }
     this.index.set(stepIndex);
     this.actionIndex.set(actionIndex);
     try {
@@ -1697,7 +1823,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
       if (!Number.isFinite(parsed)) {
         return 0;
       }
-      return Math.min(Math.max(parsed, 0), Math.max(0, this.steps.length - 1));
+      return Math.min(Math.max(parsed, 0), Math.max(0, this.injectedSteps.length - 1));
     } catch {
       return 0;
     }
@@ -1707,7 +1833,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     try {
       const raw = localStorage.getItem(DEMO_ACTION_STORAGE_KEY);
       const parsed = raw === null ? 0 : Number.parseInt(raw, 10);
-      const actions = this.steps[this.readStoredIndex()]?.actions.length ?? 1;
+      const actions = this.injectedSteps[this.readStoredIndex()]?.actions.length ?? 1;
       if (!Number.isFinite(parsed)) {
         return 0;
       }
@@ -1717,8 +1843,8 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     }
   }
 
-  private initialTrack(): TrackMode {
-    const step = this.steps[this.readStoredIndex()];
+  private initialTrack(): 'main' | 'extra' {
+    const step = this.injectedSteps[this.readStoredIndex()];
     return step?.extraOnly ? 'extra' : 'main';
   }
 
@@ -1848,9 +1974,13 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
       this.serverState.set('waking');
     }
     this.api.health().subscribe({
-      next: () => {
+      next: (payload) => {
         this.healthInFlight = false;
         this.serverState.set('ready');
+        const opDate = (payload as { operationalDate?: string } | null)?.operationalDate;
+        if (opDate && /^\d{4}-\d{2}-\d{2}/.test(opDate)) {
+          this.healthOperationalDate.set(opDate.slice(0, 10));
+        }
         if (!wasReady && this.api.key() && this.keyState() === 'error') {
           this.validateKey();
         }
@@ -2080,8 +2210,8 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
       next: (result) => {
         this.finishRestore('reset', result);
         this.remote.cancel();
-        this.track.set('main');
-        if (this.index() !== 0 && this.steps.length > 1) {
+        this.activeTab.set('main');
+        if (this.index() !== 0 && this.steps().length > 1) {
           this.setPointer(1, 0);
           if (this.hasValidKey()) {
             this.saveCheckpoint(1, true);

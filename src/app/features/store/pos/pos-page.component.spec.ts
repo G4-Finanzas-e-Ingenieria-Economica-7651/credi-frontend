@@ -935,5 +935,53 @@ describe('PosPageComponent', () => {
       expect(scheduleTable.textContent).toContain('Cuota 3');
       expect(scheduleTable.textContent).toContain('S/ 0.00');
     }));
+
+    it('should refresh stale draftPurchaseDateTime on online submit and block AGOTADO products with Agotado badge', fakeAsync(() => {
+      // Arrange
+      const agotadoProduct: ProductItem = {
+        ...weightedProduct,
+        id: 'prod-agotado',
+        code: 'BEB-003',
+        description: 'Gaseosa Inca Kola 1.5L',
+        category: 'Bebidas',
+        unitOfMeasure: 'Botella',
+        status: 'AGOTADO',
+      };
+      catalogApiSpy.listProducts.and.returnValue(of([weightedProduct, agotadoProduct]));
+
+      fixture = TestBed.createComponent(PosPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      tick(200);
+
+      const agotadoBadge = fixture.nativeElement.querySelector(
+        '[data-testid="pos-product-agotado-badge-BEB-003"]',
+      ) as HTMLElement | null;
+      const agotadoAddBtn = fixture.nativeElement.querySelector(
+        '[data-testid="pos-add-product-BEB-003"]',
+      ) as HTMLButtonElement;
+
+      // Act: try adding AGOTADO product, then add active product with stale draftPurchaseDateTime
+      component.addToCart(agotadoProduct);
+      const cartLenAfterAgotado = component.cartItems().length;
+
+      component.addToCart(weightedProduct);
+      component.draftPurchaseDateTime.set('2026-10-20T09:30:00');
+      component.submitPurchase();
+      fixture.detectChanges();
+
+      // Assert
+      expect(agotadoBadge?.textContent?.trim()).toBe('Agotado');
+      expect(agotadoAddBtn.disabled).toBeTrue();
+      expect(agotadoAddBtn.getAttribute('title')).toBe('Producto agotado');
+      expect(cartLenAfterAgotado).toBe(0);
+      expect(opsApiSpy.createPurchase).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          purchaseDateTime: '2026-10-20T10:00:00',
+          offlineSync: false,
+        }),
+      );
+      expect(component.draftPurchaseDateTime()).toBe('2026-10-20T10:00:00');
+    }));
   });
 });

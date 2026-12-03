@@ -318,6 +318,7 @@ const POS_DRAFT_STORAGE_KEY = 'credi_pos_draft_v1';
                     <article
                       [attr.data-testid]="'pos-product-card-' + product.code"
                       class="credi-card p-3.5 flex items-center justify-between gap-3"
+                      [class.opacity-75]="product.status === 'AGOTADO'"
                     >
                       <div class="credi-product-card-layout flex-1">
                         <img
@@ -331,9 +332,19 @@ const POS_DRAFT_STORAGE_KEY = 'credi_pos_draft_v1';
                           class="w-12 h-12 aspect-square rounded-[10px] border border-border object-cover shrink-0 bg-paper"
                         />
                         <div class="min-w-0">
-                          <h2 class="text-sm font-bold text-ink leading-snug break-words">
-                            {{ product.description }}
-                          </h2>
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            <h2 class="text-sm font-bold text-ink leading-snug break-words">
+                              {{ product.description }}
+                            </h2>
+                            @if (product.status === 'AGOTADO') {
+                              <span
+                                [attr.data-testid]="'pos-product-agotado-badge-' + product.code"
+                                class="inline-flex items-center px-2 py-0.5 rounded-[6px] text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0"
+                              >
+                                Agotado
+                              </span>
+                            }
+                          </div>
                           <p class="text-xs text-slate tabular-nums mt-0.5">
                             Credito
                             <strong class="text-ink">{{ formatMoney(product.creditPrice, currentCurrency()) }}</strong>
@@ -351,8 +362,13 @@ const POS_DRAFT_STORAGE_KEY = 'credi_pos_draft_v1';
                       <button
                         type="button"
                         (click)="addToCart(product)"
-                        [disabled]="isClientBlocked()"
-                        [attr.aria-label]="'Agregar ' + product.description + ' al carrito'"
+                        [disabled]="isClientBlocked() || product.status === 'AGOTADO'"
+                        [attr.title]="product.status === 'AGOTADO' ? 'Producto agotado' : null"
+                        [attr.aria-label]="
+                          product.status === 'AGOTADO'
+                            ? 'Producto agotado: ' + product.description
+                            : 'Agregar ' + product.description + ' al carrito'
+                        "
                         [attr.data-testid]="'pos-add-product-' + product.code"
                         class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-[10px] border border-border bg-white text-ink hover:border-emerald hover:bg-emerald-soft hover:text-emerald transition-colors disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
                       >
@@ -1107,14 +1123,14 @@ export class PosPageComponent implements OnInit {
     return base;
   });
 
-  /** Filtered active catalog products matching search query and category chip. */
+  /** Filtered catalog products (ACTIVO and AGOTADO) matching search query and category chip. */
   public readonly filteredProducts = computed(() => {
     const query = normalizeText(this.productSearch());
     const cat = this.selectedCategory();
     const normCat = normalizeText(cat);
 
     return this.products().filter((p) => {
-      if (p.status !== 'ACTIVO') {
+      if (p.status === 'BAJA') {
         return false;
       }
       if (cat !== 'Todos' && normalizeText(p.category) !== normCat) {
@@ -1493,7 +1509,7 @@ export class PosPageComponent implements OnInit {
    * @param product Catalog ProductItem to add.
    */
   public addToCart(product: ProductItem): void {
-    if (this.isClientBlocked()) {
+    if (this.isClientBlocked() || product.status === 'AGOTADO' || product.status === 'BAJA') {
       return;
     }
     if (this.cartItems().length === 0 || !this.draftPurchaseDateTime()) {
@@ -1969,19 +1985,9 @@ export class PosPageComponent implements OnInit {
   }
 
   private resolveOnlinePurchaseDateTime(): string {
-    const opNow = this.operationalClock.nowLocalInputValue();
-    const draft = (this.draftPurchaseDateTime() || opNow).trim();
-    if (draft > opNow) {
-      this.draftPurchaseDateTime.set(opNow);
-      return opNow;
-    }
-    const draftMs = Date.parse(draft);
-    const nowMs = Date.parse(opNow);
-    if (Number.isFinite(draftMs) && Number.isFinite(nowMs) && nowMs - draftMs > 14 * 60 * 1000) {
-      this.draftPurchaseDateTime.set(opNow);
-      return opNow;
-    }
-    return draft;
+    const now = this.operationalClock.nowLocalInputValue();
+    this.draftPurchaseDateTime.set(now);
+    return now;
   }
 
   private queuePurchaseLocally(payload: CreatePurchaseRequest): void {

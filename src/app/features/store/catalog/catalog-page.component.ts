@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, OnInit, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
@@ -38,6 +38,9 @@ import { shouldShowControlError } from '../../../shared/utils/form-validation.ut
 const UNITS = ['Bolsa', 'Botella', 'Lata', 'Unidad', 'Kg', 'Litro', 'Paquete', 'Servicio'];
 const BASE_CATEGORIES = ['Abarrotes', 'Lácteos', 'Bebidas', 'Limpieza', 'Panadería', 'Otros'];
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const CATALOG_PAGE_SIZE = 8;
+
+export type CatalogStatusFilter = 'ACTIVO' | 'AGOTADO' | 'BAJA' | 'TODOS';
 
 /**
  * Screen 4: Store Product and Service Catalog matching Figure 4, stock photo picker, and Table 24 help.
@@ -104,7 +107,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
                 <input
                   type="search"
                   [ngModel]="searchTerm()"
-                  (ngModelChange)="searchTerm.set($event)"
+                  (ngModelChange)="onSearchChange($event)"
                   placeholder="Buscar por codigo, nombre o marca"
                   aria-label="Buscar producto por codigo, nombre o marca"
                   autocorrect="off"
@@ -116,54 +119,68 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
               </div>
             </search>
 
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filtrar por categoria">
+            <!-- Status Filter Chips -->
+            <div
+              class="flex flex-wrap items-center gap-1.5"
+              role="tablist"
+              aria-label="Filtrar por estado"
+              data-testid="catalog-status-filters"
+            >
+              @for (tab of statusFilterOptions(); track tab.value) {
                 <button
                   type="button"
                   role="tab"
-                  [attr.aria-selected]="selectedCategory() === 'Todos'"
-                  (click)="selectedCategory.set('Todos')"
-                  data-testid="catalog-cat-Todos"
-                  class="min-h-[44px] px-3.5 rounded-full text-xs font-semibold border transition-colors"
-                  [class.bg-emerald]="selectedCategory() === 'Todos'"
-                  [class.text-white]="selectedCategory() === 'Todos'"
-                  [class.border-emerald]="selectedCategory() === 'Todos'"
-                  [class.bg-white]="selectedCategory() !== 'Todos'"
-                  [class.text-slate]="selectedCategory() !== 'Todos'"
-                  [class.border-border]="selectedCategory() !== 'Todos'"
+                  [attr.aria-selected]="statusFilter() === tab.value"
+                  (click)="selectStatusFilter(tab.value)"
+                  [attr.data-testid]="'catalog-status-' + tab.value"
+                  class="min-h-[44px] px-3.5 rounded-full text-xs font-semibold border transition-colors tabular-nums"
+                  [class.bg-emerald]="statusFilter() === tab.value"
+                  [class.text-white]="statusFilter() === tab.value"
+                  [class.border-emerald]="statusFilter() === tab.value"
+                  [class.bg-white]="statusFilter() !== tab.value"
+                  [class.text-slate]="statusFilter() !== tab.value"
+                  [class.border-border]="statusFilter() !== tab.value"
                 >
-                  Todos
+                  {{ tab.label }} ({{ tab.count }})
                 </button>
-                @for (cat of categoryChips(); track cat) {
-                  <button
-                    type="button"
-                    role="tab"
-                    [attr.aria-selected]="selectedCategory() === cat"
-                    (click)="selectedCategory.set(cat)"
-                    [attr.data-testid]="'catalog-cat-' + cat"
-                    class="min-h-[44px] px-3.5 rounded-full text-xs font-semibold border transition-colors"
-                    [class.bg-emerald]="selectedCategory() === cat"
-                    [class.text-white]="selectedCategory() === cat"
-                    [class.border-emerald]="selectedCategory() === cat"
-                    [class.bg-white]="selectedCategory() !== cat"
-                    [class.text-slate]="selectedCategory() !== cat"
-                    [class.border-border]="selectedCategory() !== cat"
-                  >
-                    {{ cat }}
-                  </button>
-                }
-              </div>
+              }
+            </div>
 
-              <label class="inline-flex items-center gap-2 min-h-[44px] text-xs font-medium text-slate cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  [ngModel]="showInactive()"
-                  (ngModelChange)="showInactive.set($event)"
-                  data-testid="catalog-show-inactive-checkbox"
-                  class="w-4 h-4 rounded border-gray-300 text-emerald focus:ring-emerald"
-                />
-                <span>Ver dados de baja</span>
-              </label>
+            <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filtrar por categoria">
+              <button
+                type="button"
+                role="tab"
+                [attr.aria-selected]="selectedCategory() === 'Todos'"
+                (click)="selectCategory('Todos')"
+                data-testid="catalog-cat-Todos"
+                class="min-h-[44px] px-3.5 rounded-full text-xs font-semibold border transition-colors"
+                [class.bg-emerald]="selectedCategory() === 'Todos'"
+                [class.text-white]="selectedCategory() === 'Todos'"
+                [class.border-emerald]="selectedCategory() === 'Todos'"
+                [class.bg-white]="selectedCategory() !== 'Todos'"
+                [class.text-slate]="selectedCategory() !== 'Todos'"
+                [class.border-border]="selectedCategory() !== 'Todos'"
+              >
+                Todos
+              </button>
+              @for (cat of categoryChips(); track cat) {
+                <button
+                  type="button"
+                  role="tab"
+                  [attr.aria-selected]="selectedCategory() === cat"
+                  (click)="selectCategory(cat)"
+                  [attr.data-testid]="'catalog-cat-' + cat"
+                  class="min-h-[44px] px-3.5 rounded-full text-xs font-semibold border transition-colors"
+                  [class.bg-emerald]="selectedCategory() === cat"
+                  [class.text-white]="selectedCategory() === cat"
+                  [class.border-emerald]="selectedCategory() === cat"
+                  [class.bg-white]="selectedCategory() !== cat"
+                  [class.text-slate]="selectedCategory() !== cat"
+                  [class.border-border]="selectedCategory() !== cat"
+                >
+                  {{ cat }}
+                </button>
+              }
             </div>
           </div>
 
@@ -191,14 +208,14 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
             <app-ui-state
               mode="empty"
               title="No hay productos para mostrar"
-              message="No se encontraron productos con el filtro actual. Prueba otra categoria o agrega un producto nuevo."
+              message="No se encontraron productos con el filtro actual. Prueba otro estado, categoria o agrega un producto nuevo."
               actionLabel="Mostrar todo"
               testIdPrefix="catalog-list"
               (action)="clearFilters()"
             />
           } @else {
             <div class="credi-product-list" data-testid="catalog-list">
-              @for (product of filteredProducts(); track product.id) {
+              @for (product of paginatedProducts(); track product.id) {
                 <article
                   [attr.data-testid]="'catalog-card-' + product.code"
                   class="credi-card p-4 space-y-3"
@@ -221,13 +238,18 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
                           {{ product.description }}
                         </h2>
                         <span
+                          [attr.data-testid]="'catalog-status-badge-' + product.code"
                           class="shrink-0 px-2.5 py-0.5 rounded-[6px] text-xs font-semibold"
                           [class.bg-emerald-soft]="product.status === 'ACTIVO'"
                           [class.text-emerald]="product.status === 'ACTIVO'"
+                          [class.bg-amber-50]="product.status === 'AGOTADO'"
+                          [class.text-amber-800]="product.status === 'AGOTADO'"
+                          [class.border]="product.status === 'AGOTADO'"
+                          [class.border-amber-200]="product.status === 'AGOTADO'"
                           [class.bg-gray-100]="product.status === 'BAJA'"
                           [class.text-slate]="product.status === 'BAJA'"
                         >
-                          {{ product.status === 'ACTIVO' ? 'Activo' : 'De baja' }}
+                          {{ statusBadgeLabel(product.status) }}
                         </span>
                       </div>
                       <p class="text-xs text-slate mt-0.5 truncate">
@@ -262,19 +284,88 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
                       <app-outline-icon name="edit" [size]="14"></app-outline-icon>
                       <span>Editar</span>
                     </button>
-                    <button
-                      type="button"
-                      (click)="toggleProductStatus(product)"
-                      [disabled]="togglingId() === product.id"
-                      [attr.data-testid]="'catalog-toggle-status-btn-' + product.code"
-                      class="credi-btn-secondary text-xs"
-                      [class.text-emerald]="product.status === 'BAJA'"
-                    >
-                      {{ product.status === 'ACTIVO' ? 'Dar de baja' : 'Reactivar' }}
-                    </button>
+                    @if (product.status === 'ACTIVO') {
+                      <button
+                        type="button"
+                        (click)="setProductStatus(product, 'AGOTADO')"
+                        [disabled]="togglingId() === product.id"
+                        [attr.data-testid]="'catalog-mark-agotado-btn-' + product.code"
+                        class="credi-btn-secondary text-xs text-amber-800 border-amber-300 hover:bg-amber-50"
+                      >
+                        Marcar agotado
+                      </button>
+                      <button
+                        type="button"
+                        (click)="setProductStatus(product, 'BAJA')"
+                        [disabled]="togglingId() === product.id"
+                        [attr.data-testid]="'catalog-toggle-status-btn-' + product.code"
+                        class="credi-btn-secondary text-xs"
+                      >
+                        Dar de baja
+                      </button>
+                    } @else if (product.status === 'AGOTADO') {
+                      <button
+                        type="button"
+                        (click)="setProductStatus(product, 'ACTIVO')"
+                        [disabled]="togglingId() === product.id"
+                        [attr.data-testid]="'catalog-restock-btn-' + product.code"
+                        class="credi-btn-secondary text-xs text-emerald border-emerald/40 hover:bg-emerald-soft"
+                      >
+                        Reponer stock
+                      </button>
+                      <button
+                        type="button"
+                        (click)="setProductStatus(product, 'BAJA')"
+                        [disabled]="togglingId() === product.id"
+                        [attr.data-testid]="'catalog-toggle-status-btn-' + product.code"
+                        class="credi-btn-secondary text-xs"
+                      >
+                        Dar de baja
+                      </button>
+                    } @else {
+                      <button
+                        type="button"
+                        (click)="setProductStatus(product, 'ACTIVO')"
+                        [disabled]="togglingId() === product.id"
+                        [attr.data-testid]="'catalog-toggle-status-btn-' + product.code"
+                        class="credi-btn-secondary text-xs text-emerald"
+                      >
+                        Reactivar
+                      </button>
+                    }
                   </div>
                 </article>
               }
+            </div>
+
+            <div
+              data-testid="catalog-pagination"
+              class="flex flex-wrap items-center justify-between gap-3 pt-1"
+            >
+              <button
+                type="button"
+                (click)="goToPreviousPage()"
+                [disabled]="safeCurrentPage() <= 1"
+                data-testid="catalog-page-prev"
+                class="credi-btn-secondary text-xs"
+              >
+                Anterior
+              </button>
+              <span
+                data-testid="catalog-page-indicator"
+                class="text-xs font-semibold text-slate tabular-nums"
+              >
+                Pagina {{ safeCurrentPage() }} de {{ totalPages() }}
+              </span>
+              <button
+                type="button"
+                (click)="goToNextPage()"
+                [disabled]="safeCurrentPage() >= totalPages()"
+                data-testid="catalog-page-next"
+                class="credi-btn-secondary text-xs"
+              >
+                Siguiente
+              </button>
             </div>
           }
 
@@ -742,8 +833,14 @@ export class CatalogPageComponent implements OnInit {
   /** Active category filter chip. */
   public readonly selectedCategory = signal<string>('Todos');
 
-  /** Whether deactivated products (BAJA) remain visible in the list. */
-  public readonly showInactive = signal(true);
+  /** Active product status filter chip ('ACTIVO' by default). */
+  public readonly statusFilter = signal<CatalogStatusFilter>('ACTIVO');
+
+  /** Current 1-based page index for client-side pagination. */
+  public readonly currentPage = signal<number>(1);
+
+  /** Fixed number of products displayed per catalog page. */
+  public readonly pageSize = CATALOG_PAGE_SIZE;
 
   /** List loading state. */
   public readonly listState = signal<'loading' | 'ready' | 'error'>('loading');
@@ -819,16 +916,12 @@ export class CatalogPageComponent implements OnInit {
   /** Form category dropdown options preserving standard accents cleanly. */
   public readonly formCategories = computed(() => this.categoryChips());
 
-  /** Filtered catalog list derived from search, category, and BAJA visibility. */
-  public readonly filteredProducts = computed(() => {
+  /** Products matching search and category filters before applying the status chip. */
+  private readonly matchingBaseProducts = computed(() => {
     const query = this.searchTerm().trim().toLowerCase();
     const cat = this.selectedCategory();
-    const includeInactive = this.showInactive();
 
     return this.products().filter((p) => {
-      if (!includeInactive && p.status === 'BAJA') {
-        return false;
-      }
       if (cat !== 'Todos') {
         if (this.normalizeCat(p.category) !== this.normalizeCat(cat)) {
           return false;
@@ -845,7 +938,76 @@ export class CatalogPageComponent implements OnInit {
     });
   });
 
+  /** Per-status counts computed across the current search and category selection. */
+  public readonly statusCounts = computed(() => {
+    const items = this.matchingBaseProducts();
+    let activo = 0;
+    let agotado = 0;
+    let baja = 0;
+    for (const item of items) {
+      if (item.status === 'ACTIVO') {
+        activo += 1;
+      } else if (item.status === 'AGOTADO') {
+        agotado += 1;
+      } else if (item.status === 'BAJA') {
+        baja += 1;
+      }
+    }
+    return {
+      ACTIVO: activo,
+      AGOTADO: agotado,
+      BAJA: baja,
+      TODOS: items.length,
+    };
+  });
+
+  /** Status filter chips metadata with live counts. */
+  public readonly statusFilterOptions = computed<
+    { value: CatalogStatusFilter; label: string; count: number }[]
+  >(() => {
+    const counts = this.statusCounts();
+    return [
+      { value: 'ACTIVO', label: 'Activos', count: counts.ACTIVO },
+      { value: 'AGOTADO', label: 'Agotados', count: counts.AGOTADO },
+      { value: 'BAJA', label: 'Dados de baja', count: counts.BAJA },
+      { value: 'TODOS', label: 'Todos', count: counts.TODOS },
+    ];
+  });
+
+  /** Filtered catalog list derived from search, category, and status filter chip. */
+  public readonly filteredProducts = computed(() => {
+    const status = this.statusFilter();
+    const base = this.matchingBaseProducts();
+    if (status === 'TODOS') {
+      return base;
+    }
+    return base.filter((p) => p.status === status);
+  });
+
+  /** Total pages available for the current filtered product list. */
+  public readonly totalPages = computed(() =>
+    Math.max(1, Math.ceil(this.filteredProducts().length / this.pageSize)),
+  );
+
+  /** Current page clamped within [1, totalPages()]. */
+  public readonly safeCurrentPage = computed(() =>
+    Math.min(Math.max(1, this.currentPage()), this.totalPages()),
+  );
+
+  /** Slice of filteredProducts displayed on the active page (8 items max). */
+  public readonly paginatedProducts = computed(() => {
+    const page = this.safeCurrentPage();
+    const start = (page - 1) * this.pageSize;
+    return this.filteredProducts().slice(start, start + this.pageSize);
+  });
+
   constructor() {
+    effect(() => {
+      this.searchTerm();
+      this.selectedCategory();
+      this.statusFilter();
+      untracked(() => this.currentPage.set(1));
+    });
     this.productForm.controls.description.valueChanges
       .pipe(
         map((val) => val.trim()),
@@ -963,12 +1125,74 @@ export class CatalogPageComponent implements OnInit {
   }
 
   /**
-   * Resets search and category filters.
+   * Updates search query and resets pagination to page 1.
+   *
+   * @param value Search input text.
+   */
+  public onSearchChange(value: string): void {
+    this.searchTerm.set(value);
+    this.currentPage.set(1);
+  }
+
+  /**
+   * Selects a category filter chip and resets pagination to page 1.
+   *
+   * @param category Target category or 'Todos'.
+   */
+  public selectCategory(category: string): void {
+    this.selectedCategory.set(category);
+    this.currentPage.set(1);
+  }
+
+  /**
+   * Selects a status filter chip and resets pagination to page 1.
+   *
+   * @param status Target status filter ('ACTIVO' | 'AGOTADO' | 'BAJA' | 'TODOS').
+   */
+  public selectStatusFilter(status: CatalogStatusFilter): void {
+    this.statusFilter.set(status);
+    this.currentPage.set(1);
+  }
+
+  /**
+   * Navigates to the previous catalog page when available.
+   */
+  public goToPreviousPage(): void {
+    this.currentPage.set(Math.max(1, this.safeCurrentPage() - 1));
+  }
+
+  /**
+   * Navigates to the next catalog page when available.
+   */
+  public goToNextPage(): void {
+    this.currentPage.set(Math.min(this.totalPages(), this.safeCurrentPage() + 1));
+  }
+
+  /**
+   * Resets search, category, and status filters to show all products from page 1.
    */
   public clearFilters(): void {
     this.searchTerm.set('');
     this.selectedCategory.set('Todos');
-    this.showInactive.set(true);
+    this.statusFilter.set('TODOS');
+    this.currentPage.set(1);
+  }
+
+  /**
+   * Formats product status code into readable Spanish badge text.
+   *
+   * @param status ProductStatus enum.
+   * @returns Spanish badge text.
+   */
+  public statusBadgeLabel(status: ProductStatus): string {
+    switch (status) {
+      case 'ACTIVO':
+        return 'Activo';
+      case 'AGOTADO':
+        return 'Agotado';
+      case 'BAJA':
+        return 'De baja';
+    }
   }
 
   /**
@@ -1066,12 +1290,12 @@ export class CatalogPageComponent implements OnInit {
   }
 
   /**
-   * Toggles a product between ACTIVO and BAJA via PATCH /api/store/products/:id/status.
+   * Updates a product's logical status via PATCH /api/store/products/:id/status.
    *
    * @param product Target product item.
+   * @param targetStatus Target ProductStatus ('ACTIVO' | 'AGOTADO' | 'BAJA').
    */
-  public toggleProductStatus(product: ProductItem): void {
-    const targetStatus: ProductStatus = product.status === 'ACTIVO' ? 'BAJA' : 'ACTIVO';
+  public setProductStatus(product: ProductItem, targetStatus: ProductStatus): void {
     this.togglingId.set(product.id);
     this.actionError.set(null);
 
@@ -1085,6 +1309,16 @@ export class CatalogPageComponent implements OnInit {
         this.actionError.set(extractErrorMessage(err, 'No se pudo cambiar el estado del producto.'));
       },
     });
+  }
+
+  /**
+   * Toggles a product between ACTIVO and BAJA via PATCH /api/store/products/:id/status.
+   *
+   * @param product Target product item.
+   */
+  public toggleProductStatus(product: ProductItem): void {
+    const targetStatus: ProductStatus = product.status === 'ACTIVO' ? 'BAJA' : 'ACTIVO';
+    this.setProductStatus(product, targetStatus);
   }
 
   /**

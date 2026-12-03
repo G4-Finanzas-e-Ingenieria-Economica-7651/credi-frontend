@@ -449,5 +449,36 @@ describe('CutoffsPageComponent', () => {
         '2026-10-25T23:59:00',
       ]);
     });
+
+    it('should deduplicate cycleOptions by calendar date preferring cycleDateTime timestamp', () => {
+      // Arrange
+      opsApiSpy.getCutoffs.and.returnValue(
+        of({
+          ...sampleOverview,
+          cycleDateTime: '2026-11-25T23:59:00',
+          availableCycles: [
+            '2026-11-25',
+            '2026-11-25T23:59:00',
+            '2026-10-25T23:59:00',
+            '2026-10-25',
+          ],
+        }),
+      );
+      fixture = TestBed.createComponent(CutoffsPageComponent);
+      component = fixture.componentInstance;
+
+      // Act
+      fixture.detectChanges();
+      const optionEls = Array.from(
+        fixture.nativeElement.querySelectorAll('[data-testid="cutoffs-cycle-select"] option'),
+      ) as HTMLOptionElement[];
+
+      // Assert
+      expect(component.cycleOptions()).toEqual([
+        '2026-11-25T23:59:00',
+        '2026-10-25T23:59:00',
+      ]);
+      expect(optionEls.length).toBe(2);
+    });
   });
 });

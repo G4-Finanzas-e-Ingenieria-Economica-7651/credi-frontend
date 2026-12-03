@@ -114,6 +114,8 @@ export interface DemoStep {
   readonly extraOnly?: boolean;
   /** Target pacing window in the 10-minute defense, e.g. "00:00 - 00:35". */
   readonly targetTimeRange?: string;
+  /** Key financial/legal concept chips shown under the spoken script for 1-click inline explanation. */
+  readonly terms?: readonly string[];
 }
 
 /**

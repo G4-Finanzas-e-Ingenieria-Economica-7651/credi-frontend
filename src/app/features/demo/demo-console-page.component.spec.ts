@@ -61,6 +61,7 @@ const STEPS: readonly DemoStep[] = [
     ],
     show: ['Fecha 10/11/2026'],
     say: 'Credi digitaliza el cuaderno.',
+    terms: ['Exigible hoy', 'Imputación'],
     ifAsked: [{ q: '¿Es real?', a: 'Es una demo con datos de prueba' }],
     covers: ['Prueba 1', 'Verificación a'],
     optional: true,
@@ -148,6 +149,7 @@ describe('DemoConsolePageComponent', () => {
     checkpoints?: string[];
     steps?: readonly DemoStep[];
     healthOk?: boolean;
+    healthOperationalDate?: string;
     statusError?: { status: number; body: object };
   }
 
@@ -190,7 +192,11 @@ describe('DemoConsolePageComponent', () => {
     if (options.healthOk === false) {
       health.flush('down', { status: 503, statusText: 'Service Unavailable' });
     } else {
-      health.flush({ status: 'UP' });
+      health.flush(
+        options.healthOperationalDate
+          ? { status: 'UP', operationalDate: options.healthOperationalDate }
+          : { status: 'UP' },
+      );
     }
     if (options.key) {
       const statusReq = httpMock.expectOne('/api/demo/status');
@@ -387,30 +393,38 @@ describe('DemoConsolePageComponent', () => {
     it('should not navigate while typing in the glossary search', () => {
       // Arrange
       setup();
+      click('demo-tab-glossary');
       const search = q<HTMLInputElement>('demo-glossary-search');
 
       // Act
       pressKey('ArrowRight', 'ArrowRight', search as HTMLElement);
 
       // Assert
+      click('demo-track-main');
       expect(q('demo-action-0')?.getAttribute('aria-current')).toBe('step');
     });
 
-    it('should group the step list by section and jump from it to the first action of a step', () => {
+    it('should keep listOpen false by default, group steps by section and close on jump', () => {
       // Arrange
       setup();
 
-      // Assert
-      expect(el().querySelectorAll('[data-testid="demo-list-panel"] ol > li > p').length).toBe(3);
+      // Assert: step list drawer starts closed on both desktop and mobile
+      expect(q('demo-list-panel')).toBeNull();
 
       // Act
       click('demo-list-btn');
+
+      // Assert
+      expect(q('demo-list-panel')).not.toBeNull();
+      expect(el().querySelectorAll('[data-testid="demo-list-panel"] ol > li > p').length).toBe(3);
+
+      // Act
       click('demo-list-item-3');
 
       // Assert
       expect(text('demo-step-counter')).toBe('Paso 3 de 3');
       expect(q('demo-action-0')?.getAttribute('aria-current')).toBe('step');
-      expect(q('demo-list-panel')?.className).toContain('hidden');
+      expect(q('demo-list-panel')).toBeNull();
     });
 
     it('should move the pointer when an action is clicked, without automation', () => {
@@ -428,6 +442,7 @@ describe('DemoConsolePageComponent', () => {
     it('should show optional badge, done marks and restore point marker in the step list', () => {
       // Arrange
       setup({ key: true, checkpoints: ['paso-2'], storedStep: 2 });
+      click('demo-list-btn');
 
       // Assert
       expect(q('demo-list-item-1')?.textContent).toContain('Opcional');
@@ -499,6 +514,7 @@ describe('DemoConsolePageComponent', () => {
       setup({ key: true });
 
       // Act
+      click('demo-list-btn');
       click('demo-list-item-3');
 
       // Assert
@@ -512,6 +528,7 @@ describe('DemoConsolePageComponent', () => {
       // Act
       click('demo-prev-btn');
       click('demo-prev-btn');
+      click('demo-list-btn');
       click('demo-list-item-0');
 
       // Assert: afterEach httpMock.verify() fails on any unexpected PUT
@@ -879,7 +896,6 @@ describe('DemoConsolePageComponent', () => {
       // Arrange
       setup();
       expect(q<HTMLButtonElement>('demo-reset-btn')?.disabled).toBeTrue();
-      expect(text('demo-restore-hint')).toContain('clave demo');
 
       // Act
       click('demo-key-btn');
@@ -1020,7 +1036,7 @@ describe('DemoConsolePageComponent', () => {
   });
 
   describe('Step rendering', () => {
-    it('should render login box with copy buttons, route, badges, covers and minutes', () => {
+    it('should render login box with copy buttons, route, and zero bottom clutter', () => {
       // Arrange
       setup({ storedStep: 1 });
       const writeText = spyOn(navigator.clipboard, 'writeText').and.returnValue(Promise.resolve());
@@ -1029,10 +1045,9 @@ describe('DemoConsolePageComponent', () => {
       expect(text('demo-step-route')).toBe('/login');
       expect(text('demo-login-user')).toBe('admin@donjose.pe');
       expect(text('demo-login-password')).toBe('Secreta2026!');
-      expect(q('demo-step-optional')?.textContent).toContain('Opcional');
-      expect(q('demo-step-mutates')).not.toBeNull();
-      expect(el().querySelectorAll('[data-testid="demo-covers"] li').length).toBe(2);
-      expect(text('demo-step-minutes')).toBe('≈ 1 min');
+      expect(q('demo-covers')).toBeNull();
+      expect(q('demo-restore-hint')).toBeNull();
+      expect(q('demo-glossary')).toBeNull();
       expect(el().querySelectorAll('[data-testid="demo-actions"] > li').length).toBe(2);
 
       // Act
@@ -1043,21 +1058,42 @@ describe('DemoConsolePageComponent', () => {
       expect(writeText.calls.allArgs()).toEqual([['admin@donjose.pe'], ['Secreta2026!']]);
     });
 
-    it('should show DECIR with the step say and the action say, and MOSTRAR with the action figures', () => {
+    it('should show a single unified DI ESTO EN VOZ ALTA block without duplicate DECIR blocks', () => {
       // Arrange / Act
       setup({ storedStep: 1, storedAction: 0 });
 
       // Assert
       expect(text('demo-say')).toBe('“Credi digitaliza el cuaderno.”');
-      expect(text('demo-action-say')).toBe('“Hay tres perfiles.”');
+      expect(el().querySelectorAll('[data-testid="demo-say"]').length).toBe(1);
+      expect(q('demo-action-say')).toBeNull();
       expect(text('demo-show')).toBe('Perfiles: Tienda · Cliente · Admin.');
 
       // Act: the second action has no figures of its own, so the step figures show
       click('demo-action-1');
 
       // Assert
-      expect(text('demo-action-say')).toBe('“Entro como la bodega.”');
+      expect(text('demo-say')).toBe('“Credi digitaliza el cuaderno.”');
+      expect(q('demo-action-say')).toBeNull();
       expect(text('demo-show')).toBe('Fecha 10/11/2026');
+    });
+
+    it('should toggle inline glossary definition when clicking a concept chip', () => {
+      // Arrange
+      setup({ storedStep: 1 });
+      expect(q('demo-term-panel')).toBeNull();
+
+      // Act: click first chip
+      click('demo-term-chip-0');
+
+      // Assert: inline panel shows definition and example
+      expect(q('demo-term-panel')).not.toBeNull();
+      expect(text('demo-term-panel')).toContain('Exigible hoy');
+      expect(text('demo-term-panel')).toContain('Lo que el cliente ya debe pagar a la fecha.');
+      expect(text('demo-term-panel')).toContain('Ej.: María: S/ 143.19');
+
+      // Act: clicking same chip again closes panel
+      click('demo-term-chip-0');
+      expect(q('demo-term-panel')).toBeNull();
     });
 
     it('should show the installment figures and receipt only on their corresponding actions', () => {
@@ -1072,7 +1108,7 @@ describe('DemoConsolePageComponent', () => {
       click(`demo-action-${purchase.actions.findIndex((action) => action.id === 'auditoria')}`);
 
       // Assert
-      expect(text('demo-show')).toContain('3 cuotas de S/ 63.49');
+      expect(text('demo-show')).toContain('3 cuotas iguales (Método francés)');
       expect(text('demo-show')).not.toContain('REC-9106');
 
       // Act
@@ -1105,8 +1141,7 @@ describe('DemoConsolePageComponent', () => {
       expect(q('demo-if-asked')).toBeNull();
       expect(q('demo-covers')).toBeNull();
       expect(q('demo-action-say')).toBeNull();
-      expect(q('demo-step-optional')).toBeNull();
-      expect(q('demo-step-mutates')).toBeNull();
+      expect(q('demo-terms-section')).toBeNull();
       expect(text('demo-show')).toBe('S/ 120.00');
     });
 
@@ -1122,9 +1157,12 @@ describe('DemoConsolePageComponent', () => {
   });
 
   describe('Glossary', () => {
-    it('should list the terms and filter them by term or definition ignoring accents', () => {
+    it('should live in its dedicated 3rd tab and filter terms ignoring accents', () => {
       // Arrange
       setup();
+      expect(q('demo-glossary')).toBeNull();
+      click('demo-tab-glossary');
+      expect(q('demo-step-card')).toBeNull();
       expect(el().querySelectorAll('[data-testid="demo-glossary-results"] li').length).toBe(2);
 
       // Act
@@ -1154,6 +1192,7 @@ describe('DemoConsolePageComponent', () => {
     it('should show the example and a message when nothing matches', () => {
       // Arrange
       setup();
+      click('demo-tab-glossary');
       expect(text('demo-glossary-results')).toContain('Ej.: María: S/ 143.19');
 
       // Act
@@ -1187,7 +1226,6 @@ describe('DemoConsolePageComponent', () => {
       expect(login).toContain('Usuario → admin@donjose.pe');
       expect(login).toContain('Pulsa «Iniciar sesión»');
       expect(login).toContain('Credi digitaliza el cuaderno.');
-      expect(login).toContain('Hay tres perfiles.');
       expect(login).toContain('¿Es real?');
       expect(login).toContain('Es una demo con datos de prueba');
 
@@ -1199,7 +1237,7 @@ describe('DemoConsolePageComponent', () => {
     });
   });
 
-  describe('Server and timer', () => {
+  describe('Server, tabs, dynamic dates and timer', () => {
     it('should show the ready pill after a healthy ping', () => {
       // Arrange / Act
       setup();
@@ -1236,33 +1274,64 @@ describe('DemoConsolePageComponent', () => {
       expect(q('demo-timer')?.className).toContain('bg-emerald-soft');
     });
 
-    it('should switch between Expo 10 min and Extra / Preguntas tracks', () => {
+    it('should switch cleanly between the 3 header tabs: Expo 10 min, Extra / Preguntas, and Glosario', () => {
       // Arrange
       setup({ steps: DEMO_SCRIPT });
-      expect(text('demo-track-main')).toContain('Expo 10 min (13)');
-      expect(text('demo-track-extra')).toContain('Extra / Preguntas (4)');
+      expect(text('demo-track-main')).toBe('Expo 10 min');
+      expect(text('demo-track-extra')).toBe('Extra / Preguntas');
+      expect(text('demo-tab-glossary')).toBe('Glosario');
       expect(text('demo-step-counter')).toBe('Paso 0 de 12');
+      expect(q('demo-glossary')).toBeNull();
 
-      // Act
+      // Act: switch to Extra / Preguntas
       click('demo-track-extra');
-
-      // Assert
       expect(text('demo-step-counter')).toBe('Extra 1 de 4');
       expect(text('demo-step-title')).toContain('Validaciones');
+      expect(q('demo-glossary')).toBeNull();
 
-      // Act: switch back
+      // Act: switch to Glosario
+      click('demo-tab-glossary');
+      expect(q('demo-glossary')).not.toBeNull();
+      expect(q('demo-step-card')).toBeNull();
+
+      // Act: switch back to Expo 10 min
       click('demo-track-main');
       expect(text('demo-step-counter')).toBe('Paso 0 de 12');
+      expect(q('demo-glossary')).toBeNull();
     });
 
-    it('should render guide screenshot, zoom modal, prepared voucher modal and drawer', () => {
+    it('should rebase dates dynamically from operationalDate in /api/health', () => {
+      // Arrange: server reports operationalDate 2027-01-15
+      const paso06Index = DEMO_SCRIPT.findIndex((s) => s.id === 'paso-06');
+      setup({
+        steps: DEMO_SCRIPT,
+        storedStep: paso06Index,
+        storedAction: 1,
+        healthOperationalDate: '2027-01-15',
+      });
+
+      // Assert: Luis cutoff is today - 2 days (13/01/2027) paying +10 days (25 de enero)
+      expect(text('demo-system-date')).toBe('15/01/2027');
+      expect(text('demo-field-0')).toContain('13/01/2027');
+      expect(text('demo-say')).toContain('13 de enero');
+      expect(text('demo-say')).toContain('25 de enero');
+      expect(text('demo-say')).toContain('30 de diciembre');
+    });
+
+    it('should render uncropped guide screenshot, zoom modal, prepared voucher modal and drawer', () => {
       // Arrange
       const paso09Index = DEMO_SCRIPT.findIndex((s) => s.id === 'paso-09');
       setup({ steps: DEMO_SCRIPT, storedStep: paso09Index, storedAction: 0 });
       const writeText = spyOn(navigator.clipboard, 'writeText').and.returnValue(Promise.resolve());
 
-      // Assert: guide card and voucher banner
+      // Assert: uncropped guide card, balanced grid, and voucher banner
       expect(q('demo-guide-card')).not.toBeNull();
+      const thumbClass = q('demo-guide-thumb')?.className ?? '';
+      expect(thumbClass).toContain('object-contain');
+      expect(thumbClass).toContain('max-h-[58vh]');
+      expect(thumbClass).not.toContain('max-h-40');
+      expect(thumbClass).not.toContain('object-cover');
+      expect(el().querySelector('.lg\\:grid-cols-\\[1\\.25fr_1fr\\]')).not.toBeNull();
       expect(text('demo-guide-caption')).toContain('OP-778219');
       expect(text('demo-step-time-range')).toBe('06:20 - 07:30');
       expect(q('demo-say')?.className).toContain('whitespace-pre-line');

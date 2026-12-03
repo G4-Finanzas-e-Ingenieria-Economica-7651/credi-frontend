@@ -90,6 +90,30 @@ describe('OperationalClockService', () => {
         1000,
       );
     });
+
+    it('should keep ticking live via Date.now() + offsetMs even when fixedClock is true', () => {
+      // Arrange
+      let fakeNowMs = new Date(2026, 11, 3, 10, 0, 0).getTime();
+      spyOn(Date, 'now').and.callFake(() => fakeNowMs);
+
+      const startupReq = httpMock.expectOne(`${environment.apiUrl}/health`);
+      startupReq.flush({
+        status: 'UP',
+        serverTime: '2026-12-03T10:00:00',
+        operationalDate: '2026-12-03',
+        fixedClock: true,
+      } satisfies HealthStatusResponse);
+
+      // Act
+      const t0 = service.nowLocalInputValue();
+      fakeNowMs += 20 * 60 * 1000; // 20 minutes pass on wall clock
+      const t20 = service.nowLocalInputValue();
+
+      // Assert
+      expect(service.isFixedClock()).toBeTrue();
+      expect(t0).toBe('2026-12-03T10:00:00');
+      expect(t20).toBe('2026-12-03T10:20:00');
+    });
   });
 
   describe('BadPathTests', () => {

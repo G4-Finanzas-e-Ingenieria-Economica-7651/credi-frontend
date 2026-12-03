@@ -382,5 +382,120 @@ describe('CatalogPageComponent', () => {
       expect(component.units).toContain('Litro');
       expect(component.productForm.controls.unitOfMeasure.value).toBe('Litro');
     });
+
+    it('should filter by status chips (Activos default, Agotados, Dados de baja, Todos) with counts and AGOTADO transitions', () => {
+      // Arrange
+      const agotadoProd: ProductItem = {
+        ...existingProduct,
+        id: 'prod-2',
+        code: 'BEB-003',
+        description: 'Gaseosa Inca Kola 1.5L',
+        category: 'Bebidas',
+        status: 'AGOTADO',
+      };
+      const bajaProd: ProductItem = {
+        ...existingProduct,
+        id: 'prod-3',
+        code: 'LIM-009',
+        description: 'Detergente 500g',
+        category: 'Limpieza',
+        status: 'BAJA',
+      };
+      catalogApiSpy.listProducts.and.returnValue(of([existingProduct, agotadoProd, bajaProd]));
+
+      fixture = TestBed.createComponent(CatalogPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+
+      // Assert default Activos filter
+      expect(component.statusFilter()).toBe('ACTIVO');
+      expect(component.statusCounts()).toEqual({ ACTIVO: 1, AGOTADO: 1, BAJA: 1, TODOS: 3 });
+      expect(component.paginatedProducts().map((p) => p.code)).toEqual(['ABA-001']);
+
+      // Act: mark ABA-001 as agotado
+      const markAgotadoBtn = fixture.nativeElement.querySelector(
+        '[data-testid="catalog-mark-agotado-btn-ABA-001"]',
+      ) as HTMLButtonElement;
+      markAgotadoBtn.click();
+      expect(catalogApiSpy.updateProductStatus).toHaveBeenCalledWith('prod-1', 'AGOTADO');
+
+      // Switch to Agotados tab and click Reponer stock
+      component.selectStatusFilter('AGOTADO');
+      fixture.detectChanges();
+      const agotadoBadge = fixture.nativeElement.querySelector(
+        '[data-testid="catalog-status-badge-BEB-003"]',
+      ) as HTMLElement;
+      expect(agotadoBadge.textContent?.trim()).toBe('Agotado');
+
+      const restockBtn = fixture.nativeElement.querySelector(
+        '[data-testid="catalog-restock-btn-BEB-003"]',
+      ) as HTMLButtonElement;
+      restockBtn.click();
+      expect(catalogApiSpy.updateProductStatus).toHaveBeenCalledWith('prod-2', 'ACTIVO');
+
+      // Switch to Dados de baja tab and click Reactivar
+      component.selectStatusFilter('BAJA');
+      fixture.detectChanges();
+      const reactivateBtn = fixture.nativeElement.querySelector(
+        '[data-testid="catalog-toggle-status-btn-LIM-009"]',
+      ) as HTMLButtonElement;
+      expect(reactivateBtn.textContent?.trim()).toBe('Reactivar');
+      reactivateBtn.click();
+      expect(catalogApiSpy.updateProductStatus).toHaveBeenCalledWith('prod-3', 'ACTIVO');
+
+      // Switch to Todos
+      component.selectStatusFilter('TODOS');
+      fixture.detectChanges();
+      expect(component.filteredProducts().length).toBe(3);
+    });
+
+    it('should paginate 8 products per page with Prev/Next and reset to page 1 on filter or search change', () => {
+      // Arrange: 10 ACTIVO products
+      const manyProducts: ProductItem[] = Array.from({ length: 10 }, (_, idx) => ({
+        ...existingProduct,
+        id: `prod-${idx + 1}`,
+        code: `ABA-${String(idx + 1).padStart(3, '0')}`,
+        description: `Producto ${idx + 1}`,
+        status: 'ACTIVO',
+      }));
+      catalogApiSpy.listProducts.and.returnValue(of(manyProducts));
+
+      fixture = TestBed.createComponent(CatalogPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+
+      // Assert page 1
+      expect(component.totalPages()).toBe(2);
+      expect(component.paginatedProducts().length).toBe(8);
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="catalog-page-indicator"]')?.textContent?.trim(),
+      ).toBe('Pagina 1 de 2');
+
+      // Act: go to page 2
+      const nextBtn = fixture.nativeElement.querySelector(
+        '[data-testid="catalog-page-next"]',
+      ) as HTMLButtonElement;
+      nextBtn.click();
+      fixture.detectChanges();
+      expect(component.safeCurrentPage()).toBe(2);
+      expect(component.paginatedProducts().length).toBe(2);
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="catalog-page-indicator"]')?.textContent?.trim(),
+      ).toBe('Pagina 2 de 2');
+
+      // Search change resets page to 1
+      component.onSearchChange('Producto 1');
+      fixture.detectChanges();
+      expect(component.safeCurrentPage()).toBe(1);
+
+      // Go to page 2 again and change status chip -> resets page to 1
+      component.onSearchChange('');
+      fixture.detectChanges();
+      component.goToNextPage();
+      expect(component.safeCurrentPage()).toBe(2);
+      component.selectStatusFilter('TODOS');
+      fixture.detectChanges();
+      expect(component.safeCurrentPage()).toBe(1);
+    });
   });
 });

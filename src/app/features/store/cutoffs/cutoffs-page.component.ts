@@ -381,7 +381,7 @@ export class CutoffsPageComponent implements OnInit {
   /** Error banner after manual cutoff generation. */
   public readonly generateError = signal<string | null>(null);
 
-  /** Cycle selector options normalized from overview.availableCycles, excluding future dates. */
+  /** Cycle selector options normalized from overview.availableCycles, excluding future dates and deduplicating by calendar date. */
   public readonly cycleOptions = computed<string[]>(() => {
     const data = this.overview();
     if (!data) {
@@ -392,10 +392,26 @@ export class CutoffsPageComponent implements OnInit {
     if (data.cycleDateTime && !rawList.includes(data.cycleDateTime)) {
       rawList.unshift(data.cycleDateTime);
     }
-    return rawList.filter((cycle) => {
-      const cycleDate = (cycle ?? '').slice(0, 10);
-      return !opDate || !cycleDate || cycleDate <= opDate;
-    });
+
+    const byDate = new Map<string, string>();
+    for (const cycle of rawList) {
+      if (!cycle) {
+        continue;
+      }
+      const cycleDate = cycle.slice(0, 10);
+      if (opDate && cycleDate && cycleDate > opDate) {
+        continue;
+      }
+      const existing = byDate.get(cycleDate);
+      if (
+        !existing ||
+        cycle === data.cycleDateTime ||
+        (existing !== data.cycleDateTime && cycle.length > existing.length)
+      ) {
+        byDate.set(cycleDate, cycle);
+      }
+    }
+    return Array.from(byDate.values());
   });
 
   /**

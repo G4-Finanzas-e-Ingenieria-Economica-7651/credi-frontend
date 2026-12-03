@@ -1,10 +1,11 @@
 /**
- * Integrity checks for the presenter script, its autofill automation and the glossary so edits
- * cannot break the console or the driver.
+ * Integrity checks for the presenter script, dynamic date builder, autofill automation,
+ * and glossary so edits cannot break the console or the driver.
  */
 import { DEMO_AUTOMATION } from './demo-automation';
-import { DEMO_GLOSSARY } from './demo-glossary';
-import { DEMO_SCRIPT } from './demo-script';
+import { BCRP_WINDOW_LABEL } from './demo-dates';
+import { buildDemoGlossary, DEMO_GLOSSARY, resolveGlossaryTerm } from './demo-glossary';
+import { buildDemoScript, DEMO_SCRIPT } from './demo-script';
 import { DemoWindow } from './demo-script.model';
 
 const KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -42,14 +43,44 @@ describe('DEMO_SCRIPT integrity', () => {
     expect(totalMinutes).toBeCloseTo(10.0, 2);
   });
 
+  it('should rebase script dates dynamically while keeping the BCRP window accurate', () => {
+    const rebased = buildDemoScript('2027-01-15');
+    const paso01 = rebased.find((s) => s.id === 'paso-01')!;
+    const paso02 = rebased.find((s) => s.id === 'paso-02')!;
+    const paso06 = rebased.find((s) => s.id === 'paso-06')!;
+    const paso10 = rebased.find((s) => s.id === 'paso-10')!;
+    const paso12 = rebased.find((s) => s.id === 'paso-12')!;
+
+    expect(paso01.say).toContain('15 de enero');
+    expect(paso02.say).toContain('10 de enero');
+    expect(paso06.actions.find((a) => a.id === 'ciclo-luis')?.fields?.[0].value).toBe('13/01/2027');
+    expect(paso06.actions.find((a) => a.id === 'ciclo-maria')?.fields?.[0].value).toBe('30/12/2026');
+    expect(paso06.say).toContain('25 de enero');
+    expect(paso10.say).toContain('6 de enero');
+    expect(paso10.say).toContain('9 de febrero');
+    expect(paso12.say).toContain(BCRP_WINDOW_LABEL);
+  });
+
   DEMO_SCRIPT.forEach((step, index) => {
     describe(`step ${index} (${step.id})`, () => {
-      it('should have non-empty section, title and say', () => {
+      it('should have non-empty section, title and unified natural spoken script without em dashes', () => {
         expect(isFilled(step.section)).withContext('section').toBeTrue();
         expect(isFilled(step.title)).withContext('title').toBeTrue();
         expect(isFilled(step.say)).withContext('say').toBeTrue();
-        expect(countSentences(step.say)).withContext('intro').toBeGreaterThanOrEqual(2);
-        expect(countSentences(step.say)).withContext('intro').toBeLessThanOrEqual(3);
+        expect(countSentences(step.say)).withContext('say sentences').toBeGreaterThanOrEqual(2);
+        expect(countSentences(step.say)).withContext('say sentences').toBeLessThanOrEqual(7);
+        expect(step.say).not.toContain('\u2014');
+        expect(step.say.toLowerCase()).not.toContain('fecha ficticia');
+        expect(step.say.toLowerCase()).not.toContain('tomamos hoy 3 de diciembre');
+        expect(step.say.toLowerCase()).not.toContain('sabías que');
+      });
+
+      it('should resolve every tagged concept chip to a glossary entry', () => {
+        (step.terms ?? []).forEach((chip) => {
+          expect(resolveGlossaryTerm(chip, DEMO_GLOSSARY))
+            .withContext(`${step.id} term "${chip}"`)
+            .not.toBeNull();
+        });
       });
 
       it('should have a positive duration and a known window', () => {
@@ -68,9 +99,7 @@ describe('DEMO_SCRIPT integrity', () => {
         step.actions.forEach((a) => {
           expect(KEBAB_CASE.test(a.id)).withContext(`action id "${a.id}"`).toBeTrue();
           expect(isFilled(a.do)).withContext(`${a.id}.do`).toBeTrue();
-          const sentences = countSentences(a.say ?? '');
-          expect(sentences).withContext(`${a.id}.say`).toBeGreaterThanOrEqual(2);
-          expect(sentences).withContext(`${a.id}.say`).toBeLessThanOrEqual(4);
+          expect(a.do).not.toContain('\u2014');
           if (a.press !== undefined) {
             expect(isFilled(a.press)).withContext(`${a.id}.press`).toBeTrue();
           }
@@ -152,10 +181,7 @@ describe('DEMO_AUTOMATION integrity', () => {
   });
 
   it('should continue on the existing screen at in-place step boundaries', () => {
-    const continuations = [
-      'paso-10.elena',
-      'paso-12.login',
-    ];
+    const continuations = ['paso-10.elena', 'paso-12.login'];
     for (const key of continuations) {
       expect((DEMO_AUTOMATION[key] ?? []).some((op) => op.op === 'navigate')).withContext(key).toBeFalse();
     }
@@ -221,15 +247,26 @@ describe('DEMO_AUTOMATION integrity', () => {
 });
 
 describe('DEMO_GLOSSARY integrity', () => {
-  it('should have unique terms with a definition', () => {
+  it('should have unique terms with definitions and zero em dashes', () => {
     const terms = DEMO_GLOSSARY.map((t) => t.term.trim().toLowerCase());
     expect(new Set(terms).size).toBe(terms.length);
     DEMO_GLOSSARY.forEach((t) => {
       expect(isFilled(t.term)).toBeTrue();
       expect(isFilled(t.definition)).withContext(t.term).toBeTrue();
+      expect(t.definition).not.toContain('\u2014');
       if (t.example !== undefined) {
         expect(isFilled(t.example)).withContext(`${t.term} example`).toBeTrue();
+        expect(t.example).not.toContain('\u2014');
       }
     });
+  });
+
+  it('should rebase glossary examples dynamically while keeping BCRP window intact', () => {
+    const glossary = buildDemoGlossary('2027-01-15');
+    const overdue = resolveGlossaryTerm('Vencido / con atraso', glossary);
+    const bcrp = resolveGlossaryTerm('Tope BCRP', glossary);
+
+    expect(overdue?.example).toContain('10/01/2027');
+    expect(bcrp?.example).toContain(BCRP_WINDOW_LABEL);
   });
 });

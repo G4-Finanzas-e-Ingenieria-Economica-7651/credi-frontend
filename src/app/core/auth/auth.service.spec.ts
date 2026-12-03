@@ -76,7 +76,64 @@ describe('AuthService', () => {
       expect(service.isAuthenticated()).toBeTrue();
       expect(service.token()).toBe('jwt-token-123');
       expect(localStorage.getItem('credi_access_token')).toBe('jwt-token-123');
-      expect(sessionStorage.getItem('credi_access_token')).toBeNull();
+      expect(sessionStorage.getItem('credi_access_token')).toBe('jwt-token-123');
+      expect(sessionStorage.getItem('credi_user_profile')).toContain('tienda@credi.pe');
+    });
+
+    it('should isolate tab identity by reading sessionStorage before localStorage and not clobbering localStorage when tab token differs', () => {
+      // Arrange: another tab remembered Maria in localStorage, while this tab holds Tienda in sessionStorage
+      localStorage.setItem('credi_access_token', 'maria-jwt');
+      localStorage.setItem(
+        'credi_user_profile',
+        JSON.stringify({
+          id: 'cli-1',
+          role: 'CLIENTE',
+          storeId: '3',
+          storeName: 'Bodega Don Jose',
+          clientId: 'cli-1',
+          clientCode: 'CLI-001',
+          email: 'maria.mendoza@credi.pe',
+          fullName: 'Maria Mendoza',
+        }),
+      );
+      sessionStorage.setItem('credi_access_token', 'tienda-jwt');
+      sessionStorage.setItem(
+        'credi_user_profile',
+        JSON.stringify({
+          id: '10',
+          role: 'ADMIN_NEGOCIO',
+          storeId: '3',
+          storeName: 'Bodega Don Jose',
+          clientId: null,
+          clientCode: null,
+          email: 'tienda@credi.pe',
+          fullName: 'Don Jose',
+        }),
+      );
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          { provide: Router, useValue: routerSpy },
+        ],
+      });
+      const tabAService = TestBed.inject(AuthService);
+      const tabAHttp = TestBed.inject(HttpTestingController);
+
+      // Act: refresh /auth/me on Tab A
+      tabAService.loadCurrentUser().subscribe();
+      const meReq = tabAHttp.expectOne(`${environment.apiUrl}/auth/me`);
+      meReq.flush(sampleAuthResponse);
+
+      // Assert: Tab A keeps Tienda and leaves Maria intact in localStorage
+      expect(tabAService.token()).toBe('tienda-jwt');
+      expect(tabAService.role()).toBe('ADMIN_NEGOCIO');
+      expect(tabAService.user()?.email).toBe('tienda@credi.pe');
+      expect(localStorage.getItem('credi_access_token')).toBe('maria-jwt');
+      expect(localStorage.getItem('credi_user_profile')).toContain('maria.mendoza@credi.pe');
+      tabAHttp.verify();
     });
 
     it('should persist session in sessionStorage when rememberMe is false and submit password recovery', () => {

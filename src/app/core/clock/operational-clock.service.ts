@@ -14,7 +14,6 @@ export class OperationalClockService {
 
   private readonly _offsetMs = signal<number>(0);
   private readonly _fixedClock = signal<boolean>(false);
-  private readonly _fixedWallClockMs = signal<number | null>(null);
   private readonly _operationalDate = signal<string>(formatYmd(new Date()));
   private readonly _syncVersion = signal<number>(0);
 
@@ -47,7 +46,7 @@ export class OperationalClockService {
       }),
       map(() => void 0),
       catchError((err: unknown) => {
-        if (err instanceof HttpErrorResponse && err.status === 0 && this._fixedWallClockMs() === null) {
+        if (err instanceof HttpErrorResponse && err.status === 0 && !this._fixedClock()) {
           this._operationalDate.set(formatYmd(this.now()));
         }
         return of(void 0);
@@ -57,14 +56,11 @@ export class OperationalClockService {
 
   /**
    * Returns the current operational Date aligned to the server clock (or browser Date offline).
+   * Always ticks live from Date.now() + offsetMs so timestamps stay fresh across idle tabs.
    *
    * @returns Operational Date instance.
    */
   public now(): Date {
-    const fixedMs = this._fixedWallClockMs();
-    if (this._fixedClock() && fixedMs !== null) {
-      return new Date(fixedMs);
-    }
     return new Date(Date.now() + this._offsetMs());
   }
 
@@ -123,9 +119,6 @@ export class OperationalClockService {
     if (wallClockDate !== null) {
       const wallMs = wallClockDate.getTime();
       this._offsetMs.set(wallMs - Date.now());
-      this._fixedWallClockMs.set(res.fixedClock ? wallMs : null);
-    } else {
-      this._fixedWallClockMs.set(null);
     }
 
     this._fixedClock.set(Boolean(res.fixedClock));

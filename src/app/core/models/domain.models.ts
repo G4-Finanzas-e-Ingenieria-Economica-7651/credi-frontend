@@ -56,7 +56,7 @@ export type DocumentType = 'DNI' | 'CE' | 'OTRO';
 /**
  * Logical availability status for catalog products and services.
  */
-export type ProductStatus = 'ACTIVO' | 'BAJA';
+export type ProductStatus = 'ACTIVO' | 'AGOTADO' | 'BAJA';
 
 /**
  * Credit financing modality chosen at point of sale.

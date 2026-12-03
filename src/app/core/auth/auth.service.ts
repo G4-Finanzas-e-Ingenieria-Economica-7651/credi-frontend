@@ -80,9 +80,17 @@ export class AuthService {
       tap((profile) => {
         this._sessionExpired.set(false);
         this._user.set(profile);
-        const remember = Boolean(localStorage.getItem(TOKEN_KEY));
-        const storage = remember ? localStorage : sessionStorage;
-        storage.setItem(USER_KEY, JSON.stringify(profile));
+        const serialized = JSON.stringify(profile);
+        const activeToken = this._token();
+        if (sessionStorage.getItem(TOKEN_KEY) || !localStorage.getItem(TOKEN_KEY)) {
+          sessionStorage.setItem(USER_KEY, serialized);
+        }
+        if (
+          localStorage.getItem(TOKEN_KEY) &&
+          (!activeToken || localStorage.getItem(TOKEN_KEY) === activeToken)
+        ) {
+          localStorage.setItem(USER_KEY, serialized);
+        }
       }),
     );
   }
@@ -97,7 +105,12 @@ export class AuthService {
     if (!token) {
       return of(false);
     }
-    if (this._user()) {
+    const existingUser = this._user();
+    if (existingUser) {
+      if (!sessionStorage.getItem(TOKEN_KEY)) {
+        sessionStorage.setItem(TOKEN_KEY, token);
+        sessionStorage.setItem(USER_KEY, JSON.stringify(existingUser));
+      }
       return of(true);
     }
     if (!this.connectivity.refreshFromNavigator()) {
@@ -136,10 +149,16 @@ export class AuthService {
           if (current) {
             const updated: UserProfile = { ...current, mustChangePassword: false };
             this._user.set(updated);
-            const remember = Boolean(localStorage.getItem(TOKEN_KEY));
-            const storage = remember ? localStorage : sessionStorage;
-            if (storage.getItem(TOKEN_KEY)) {
-              storage.setItem(USER_KEY, JSON.stringify(updated));
+            const serialized = JSON.stringify(updated);
+            const activeToken = this._token();
+            if (sessionStorage.getItem(TOKEN_KEY)) {
+              sessionStorage.setItem(USER_KEY, serialized);
+            }
+            if (
+              localStorage.getItem(TOKEN_KEY) &&
+              (!activeToken || localStorage.getItem(TOKEN_KEY) === activeToken)
+            ) {
+              localStorage.setItem(USER_KEY, serialized);
             }
           }
         }),
@@ -229,10 +248,16 @@ export class AuthService {
   }
 
   private persistSession(token: string, user: UserProfile, rememberMe: boolean): void {
-    this.clearStorage();
-    const storage = rememberMe ? localStorage : sessionStorage;
-    storage.setItem(TOKEN_KEY, token);
-    storage.setItem(USER_KEY, JSON.stringify(user));
+    const serializedUser = JSON.stringify(user);
+    sessionStorage.setItem(TOKEN_KEY, token);
+    sessionStorage.setItem(USER_KEY, serializedUser);
+    if (rememberMe) {
+      localStorage.setItem(TOKEN_KEY, token);
+      localStorage.setItem(USER_KEY, serializedUser);
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+    }
     this._token.set(token);
     this._user.set(user);
   }
@@ -247,11 +272,13 @@ export class AuthService {
   }
 
   private readStoredToken(): string | null {
-    return localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY);
+    return sessionStorage.getItem(TOKEN_KEY) ?? localStorage.getItem(TOKEN_KEY);
   }
 
   private readStoredUser(): UserProfile | null {
-    const raw = localStorage.getItem(USER_KEY) ?? sessionStorage.getItem(USER_KEY);
+    const raw = sessionStorage.getItem(TOKEN_KEY)
+      ? sessionStorage.getItem(USER_KEY)
+      : (sessionStorage.getItem(USER_KEY) ?? localStorage.getItem(USER_KEY));
     if (!raw) {
       return null;
     }

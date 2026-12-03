@@ -277,5 +277,41 @@ describe('StoreCatalogApiService', () => {
       expect(results.length).toBeGreaterThan(0);
       expect(results.some((item) => item.id === 'arroz-superior')).toBeTrue();
     });
+
+    it('should preserve AGOTADO products when includeInactive is false offline and support AGOTADO status patch', () => {
+      // Arrange
+      const withAgotado: ProductItem[] = [
+        ...sampleProducts,
+        {
+          ...sampleProducts[0],
+          id: 'prod-3',
+          code: 'BEB-003',
+          description: 'Gaseosa Inca Kola 1.5L',
+          category: 'Bebidas',
+          status: 'AGOTADO',
+        },
+      ];
+      service.listProducts({ includeInactive: true }).subscribe();
+      httpMock
+        .expectOne((req) => req.url === `${environment.apiUrl}/store/products`)
+        .flush(withAgotado);
+
+      refreshSpy.and.returnValue(false);
+      let posProducts: ProductItem[] = [];
+
+      // Act
+      service.listProducts({ includeInactive: false }).subscribe((res) => {
+        posProducts = res;
+      });
+
+      refreshSpy.and.returnValue(true);
+      service.updateProductStatus('prod-1', 'AGOTADO').subscribe();
+      const patchReq = httpMock.expectOne(`${environment.apiUrl}/store/products/prod-1/status`);
+      expect(patchReq.request.body).toEqual({ status: 'AGOTADO' });
+      patchReq.flush({ ...sampleProducts[0], status: 'AGOTADO' });
+
+      // Assert
+      expect(posProducts.map((p) => p.status)).toEqual(['ACTIVO', 'AGOTADO']);
+    });
   });
 });

@@ -1,3 +1,4 @@
+import { BCRP_WINDOW_LABEL, buildDemoDateContext } from './demo-dates';
 import { DemoLogin, DemoStep } from './demo-script.model';
 
 const TIENDA: DemoLogin = { profile: 'Tienda', user: 'admin@donjose.pe', password: 'TiendaDonJose2026!' };
@@ -12,913 +13,777 @@ const LUIS = {
 };
 
 /**
- * Presenter script for the strict 10-minute live defense (12 valid-data-first atomic steps)
- * plus preparation and 4 extra Q&A steps (`extraOnly: true`). Figures match system date 03/12/2026.
+ * Builds the presenter script anchored to the live Peru operational date (`America/Lima` today
+ * or server `operationalDate`), matching ExpoBaselineRebaser offsets.
+ * Contains preparation, 12 main defense steps totaling 10.0 minutes, and 4 extra Q&A steps.
  */
-export const DEMO_SCRIPT: readonly DemoStep[] = [
-  {
-    id: 'preparacion',
-    section: 'Antes de empezar',
-    title: 'Dejar todo listo (no se comparte)',
-    window: 'preparacion',
-    say:
-      '• Preparo esta consola en la segunda pantalla antes de compartir.\n'
-      + '• Verifico la fecha 03/12/2026 y reinicio la base para partir con los saldos exactos.',
-    actions: [
-      {
-        id: 'clave',
-        do: 'Pulsa "Clave demo" y pega la clave (solo la primera vez en esta PC).',
-        say:
-          '• Habilito los controles de reinicio y puntos de restauración.\n'
-          + '• La clave queda guardada solo en este navegador.',
-        show: [],
-      },
-      {
-        id: 'servidor',
-        do: 'Confirma "Servidor listo" y la fecha 03/12/2026 (si duerme, pulsa "Despertar servidor").',
-        say:
-          '• Verifico que el servidor esté despierto antes de empezar.\n'
-          + '• La fecha de Lima 03/12/2026 fija cortes, vencimientos e intereses.',
-        show: ['Servidor listo · 03/12/2026'],
-      },
-      {
-        id: 'reiniciar',
-        do: 'Pulsa "Reiniciar demo" y confirma para cargar el estado inicial de la expo.',
-        say:
-          '• Restauro los datos semilla de Bodega Don José.\n'
-          + '• Partimos sin cobros ni ventas duplicadas.',
-        show: [],
-      },
-      {
-        id: 'ventanas',
-        do: 'Ventana 1 (compartida): pestaña 1 "Tienda" y pestaña 2 "María" en /login. Ventana 2: esta consola /demo.',
-        say:
-          '• Dejo "Recordar sesión" desmarcado para aislar Tienda y María en sus pestañas.\n'
-          + '• La consola queda en el segundo monitor, fuera de la pantalla compartida.',
-        show: [],
-      },
-      {
-        id: 'compartir',
-        do: 'Comparte solo la Ventana 1 con la pestaña "Tienda" activa y zoom al 110 %.',
-        say:
-          '• Dejo la pestaña de la bodega al frente con buen tamaño de letra.\n'
-          + '• Todo listo para arrancar el cronómetro de 10 minutos.',
-        show: [],
-      },
-    ],
-    show: ['Servidor listo · 03/12/2026 · 2 pestañas en Ventana 1'],
-    minutes: 2,
-  },
-  {
-    id: 'paso-01',
-    section: 'Inicio · Acceso',
-    title: 'Entrar como Bodega Don José',
-    window: 'tienda',
-    route: '/login',
-    login: TIENDA,
-    targetTimeRange: '00:00 - 00:35',
-    guideImage: '/assets/demo/steps/paso-01.png',
-    guideCaption: 'Recuadro rojo: perfil Tienda, usuario, clave y botón Iniciar sesión.',
-    say:
-      '• Buenos días, vamos a recorrer el ciclo completo del crédito en Credi con datos válidos.\n'
-      + '• Tomamos hoy 3 de diciembre como fecha operativa de Bodega Don José.',
-    actions: [
-      {
-        id: 'abrir',
-        do: 'En la pestaña "Tienda" (/login), señala los 3 perfiles: Tienda, Cliente y Admin.',
-        say:
-          '• El acceso unificado separa los tres roles de la plataforma.\n'
-          + '• Empezamos entrando como administrador de la bodega.',
-        show: ['Perfiles: Tienda · Cliente · Admin.'],
-      },
-      {
-        id: 'credenciales',
-        do: 'Elige "Tienda", copia o escribe el correo y la clave (sin "Recordar sesión") y pulsa "Iniciar sesión".',
-        fields: [
-          { label: 'Perfil', value: 'Tienda' },
-          { label: 'Usuario o correo', value: TIENDA.user },
-          { label: 'Contraseña', value: TIENDA.password },
-        ],
-        press: 'Iniciar sesión',
-        say:
-          '• Ingresamos como Bodega Don José para gestionar clientes, ventas y cobranzas.\n'
-          + '• Entramos directo a la cartera de clientes.',
-        show: [],
-      },
-    ],
-    show: ['Bodega Don José · Fecha operativa 03/12/2026'],
-    ifAsked: [
-      {
-        q: '¿Qué fecha usa el sistema?',
-        a: 'La fecha real de Lima en el servidor, fijada al 03/12/2026 para alinear cortes, vencimientos e intereses.',
-      },
-    ],
-    covers: ['Acceso por roles'],
-    minutes: 0.6,
-  },
-  {
-    id: 'paso-02',
-    section: 'Tienda · Cartera',
-    title: 'Cartera y Exigible hoy',
-    window: 'tienda',
-    route: '/store/clients',
-    targetTimeRange: '00:35 - 01:20',
-    guideImage: '/assets/demo/steps/paso-02.png',
-    guideCaption: 'Recuadro rojo: Exigible hoy de María (S/ 143.19, atraso 5 d) y Bloqueado de Jorge (S/ 313.74).',
-    say:
-      '• La pantalla principal muestra de inmediato a quién cobrar hoy.\n'
-      + '• Cada tarjeta separa lo exigible hoy de las cuotas futuras.',
-    actions: [
-      {
-        id: 'abrir',
-        do: 'En "Clientes" (/store/clients), señala las tarjetas de María, Jorge, Elena y Luis.',
-        say:
-          '• María tiene S/ 143.19 exigibles hoy con 5 días de atraso desde el 28 de noviembre.\n'
-          + '• Jorge lleva más de 30 días de atraso y está bloqueado con S/ 313.74.\n'
-          + '• Elena y Luis aparecen al día con S/ 0.00 exigible.',
-        show: [
-          'María (CLI-001): Exigible hoy S/ 143.19 · Con atraso 5 d',
-          'Jorge (CLI-003): S/ 313.74 · Bloqueado',
-          'Elena y Luis: S/ 0.00 · Al día',
-        ],
-      },
-      {
-        id: 'con-atraso',
-        do: 'Toca el chip "Con atraso" para aislar morosos y vuelve a "Todos".',
-        say:
-          '• Los filtros permiten priorizar la cobranza diaria en un toque.\n'
-          + '• Volvemos a la lista completa para inspeccionar las tasas pactadas.',
-        show: ['Filtro Con atraso -> María S/ 143.19'],
-      },
-    ],
-    show: [
-      'María: S/ 143.19 exigible (5 d atraso)',
-      'Jorge: S/ 313.74 bloqueado',
-      'Elena y Luis: S/ 0.00 al día',
-    ],
-    ifAsked: [
-      {
-        q: '¿Por qué María debe S/ 143.19 si su deuda total es mayor?',
-        a: 'Su deuda total es S/ 425.17, pero hoy solo venció su lista del 28/11 (S/ 143.19); el resto vence el 28/12 y meses siguientes.',
-      },
-    ],
-    covers: ['Prueba 8', 'Verificación f'],
-    minutes: 0.75,
-  },
-  {
-    id: 'paso-03',
-    section: 'Tienda · Condiciones',
-    title: 'Tasa nominal de Elena y tope BCRP',
-    window: 'tienda',
-    route: '/store/clients/33333333-3333-4333-8333-000000000004/edit',
-    targetTimeRange: '01:20 - 02:05',
-    guideImage: '/assets/demo/steps/paso-03.png',
-    guideCaption: 'Recuadro rojo: TNA 24 % cap. diaria -> TEA 27.1147 % (27.1147500 %), TEM 2.0194542 % y sello tope BCRP.',
-    say:
-      '• Cada cliente pacta su línea, ciclo y tasas bajo consentimiento Ley 27291.\n'
-      + '• Veamos cómo se convierte la tasa nominal diaria de Elena y se valida el tope BCRP.',
-    actions: [
-      {
-        id: 'abrir',
-        do: 'Pulsa "Editar" en la tarjeta de Elena (CLI-004).',
-        say:
-          '• Abrimos la ficha crediticia de Elena Vargas.\n'
-          + '• Sus condiciones respaldan tanto compras en cuotas como pagos únicos.',
-        show: [],
-      },
-      {
-        id: 'tasas',
-        do: 'Baja a "Tasas pactadas" y señala TNA 24 % cap. diaria -> TEA 27.1147 % y tope BCRP.',
-        say:
-          '• Elena pactó una TNA de 24 % con capitalización diaria.\n'
-          + '• En año comercial 360/30 equivale a una TEA de 27.1147500 % y TEM de 2.0194542 %.\n'
-          + '• El indicador confirma que cumple el tope BCRP vigente de 114.68 %.',
-        show: [
-          'TNA 24 % cap. diaria -> TEA 27.1147500 %',
-          'TEM equivalente (360/30): 2.0194542 %',
-          'Dentro del tope BCRP vigente (114.68 %)',
-        ],
-      },
-    ],
-    show: ['TNA 24 % diaria -> TEA 27.1147 %', 'TEM 2.0194542 %', 'Tope BCRP 114.68 % OK'],
-    ifAsked: [
-      {
-        q: '¿Cómo se convierte TNA a TEA y TEM?',
-        a: 'TEA = (1 + TNA/360)^360 - 1 = 27.1147500 %, y TEM = (1 + TEA)^(30/360) - 1 = 2.0194542 %.',
-      },
-    ],
-    covers: ['Prueba 3'],
-    minutes: 0.75,
-  },
-  {
-    id: 'paso-04',
-    section: 'Tienda · Catálogo',
-    title: 'Catálogo con doble precio y fotos',
-    window: 'tienda',
-    route: '/store/catalog',
-    targetTimeRange: '02:05 - 02:45',
-    guideImage: '/assets/demo/steps/paso-04.png',
-    guideCaption: 'Recuadro rojo: foto real del producto, precio contado vs. crédito y códigos ELE-001/002/003 y CAN-001.',
-    say:
-      '• En el catálogo cada producto separa su precio al contado del precio a crédito.\n'
-      + '• El precio a crédito es siempre el capital base cuando vendemos fiado.',
-    actions: [
-      {
-        id: 'abrir',
-        do: 'Abre "Catálogo" (/store/catalog) y señala las tarjetas con fotos reales y doble precio.',
-        say:
-          '• Vemos los productos de la bodega incluyendo electrodomésticos ELE-001, ELE-002 y ELE-003.\n'
-          + '• El frigobar ELE-003 cuesta S/ 510.00 al contado y S/ 540.00 a crédito.',
-        show: ['ELE-001 S/ 240 · ELE-002 S/ 420 · ELE-003 S/ 540 crédito'],
-      },
-      {
-        id: 'can-001',
-        do: 'Filtra "CAN-001" para mostrar la Canasta Familiar Premium (S/ 180.00 crédito).',
-        fields: [{ label: 'Buscar', value: 'CAN-001' }],
-        say:
-          '• Ubicamos la canasta CAN-001 con S/ 170.00 al contado y S/ 180.00 a crédito.\n'
-          + '• Esos S/ 180.00 serán el capital de la venta en cuotas de Elena.',
-        show: ['CAN-001: Contado S/ 170.00 · Crédito S/ 180.00'],
-      },
-    ],
-    show: ['ELE-001/002/003: doble precio visible', 'CAN-001: S/ 180.00 a crédito'],
-    covers: ['Prueba 2'],
-    minutes: 0.65,
-  },
-  {
-    id: 'paso-05',
-    section: 'Tienda · Vender',
-    title: 'Venta en 3 cuotas con gracia total',
-    window: 'tienda',
-    route: '/store/pos',
-    targetTimeRange: '02:45 - 04:00',
-    guideImage: '/assets/demo/steps/paso-05.png',
-    guideCaption: "Recuadro rojo: gracia 25 d (P' S/ 183.02), 3 cuotas de S/ 63.49, TCEA 26.7691901 % y Registrar compra.",
-    say:
-      '• Pasamos al punto de venta para registrar una compra válida en 3 cuotas con gracia total.\n'
-      + '• Todo el cálculo usa año comercial 360/30 y redondeo HALF_UP.',
-    actions: [
-      {
-        id: 'abrir',
-        do: 'Abre "Vender" (/store/pos).',
-        say:
-          '• Estamos en el punto de venta de la bodega.\n'
-          + '• Seleccionaremos a Elena y armaremos su compra en cuotas.',
-        show: [],
-      },
-      {
-        id: 'cliente',
-        do: 'Selecciona a Elena Vargas en "Cliente".',
-        fields: [{ label: 'Cliente', value: 'Elena Vargas' }],
-        say:
-          '• Al elegir a Elena se carga su línea disponible y su ciclo de corte 17 / pago 28.\n'
-          + '• Sus tasas pactadas se aplican automáticamente a la venta.',
-        show: [],
-      },
-      {
-        id: 'producto',
-        do: 'Busca "CAN-001", agrégala al carrito, elige "En cuotas", "3" cuotas y deja gracia "Sí".',
-        fields: [
-          { label: 'Buscar producto', value: 'CAN-001' },
-          { label: 'Modalidad de pago', value: 'En cuotas' },
-          { label: 'Numero de cuotas', value: '3' },
-          { label: 'Aplicar periodo de gracia hasta pago del ciclo', value: 'Sí' },
-        ],
-        say:
-          '• Agregamos CAN-001 por S/ 180.00 en 3 cuotas con gracia hasta el pago del ciclo.\n'
-          + '• Como hoy es 3 de diciembre y el ciclo paga el 28, corren 25 días de gracia.',
-        show: ['Capital S/ 180.00 · 3 cuotas · Gracia 25 días'],
-      },
-      {
-        id: 'auditoria',
-        do: 'Baja a "Auditoría financiera (Método francés)" y abre el cronograma de cuotas.',
-        say:
-          '• Los 25 días de gracia capitalizan el saldo a S/ 183.02.\n'
-          + '• El método francés arroja 3 cuotas iguales de S/ 63.49 cerrando el saldo en cero.\n'
-          + '• La TCEA del cronograma fechado resulta 26.7691901 %.',
-        show: [
-          "Fin de gracia 28/12 (25 d) -> P' = S/ 183.02",
-          '3 cuotas de S/ 63.49 · Saldo final 0.00',
-          'TCEA (sin comisiones) 26.7691901 %',
-        ],
-      },
-      {
-        id: 'registrar',
-        do: 'Pulsa "Registrar compra a credito" y muestra el ticket REC-9106.',
-        press: 'Registrar compra a credito',
-        say:
-          '• Confirmamos la compra y el sistema emite el comprobante REC-9106.\n'
-          + '• Sus 3 cuotas quedan programadas para enero, febrero y marzo.',
-        show: ['Compra registrada · Ticket REC-9106'],
-      },
-    ],
-    show: ["P' = S/ 183.02", '3 × S/ 63.49', 'TCEA 26.7691901 %', 'REC-9106'],
-    ifAsked: [
-      {
-        q: '¿Por qué la TCEA es 26.7691901 % y no 27.1147500 %?',
-        a: 'Porque la TCEA es la TIR real de los flujos en sus fechas exactas en base 360 (incluyendo la gracia inicial de 25 días).',
-      },
-    ],
-    covers: ['Prueba 5', 'Verificación b'],
-    mutates: true,
-    minutes: 1.25,
-  },
-  {
-    id: 'paso-06',
-    section: 'Tienda · Listas al corte',
-    title: 'Listas al corte en vivo',
-    window: 'tienda',
-    route: '/store/cutoffs',
-    targetTimeRange: '04:00 - 04:50',
-    guideImage: '/assets/demo/steps/paso-06.png',
-    guideCaption: 'Recuadro rojo: corte 02/12 generado (Luis S/ 128.14) y corte 17/11 de María (S/ 142.78 -> S/ 143.19).',
-    say:
-      '• El corte cierra las compras del ciclo y agrupa lo que vence en la fecha de pago.\n'
-      + '• Generaremos en vivo el corte de ayer de Luis y revisaremos el corte previo de María.',
-    actions: [
-      {
-        id: 'abrir',
-        do: 'Abre "Listas al corte" (/store/cutoffs).',
-        say:
-          '• Desde aquí la tienda genera las listas de cada ciclo cerrado.\n'
-          + '• Empezamos con el ciclo del 2 de diciembre.',
-        show: [],
-      },
-      {
-        id: 'ciclo-luis',
-        do: 'Elige el corte "02/12/2026", pulsa "Actualizar corte del 02/12/2026" y abre a Luis (CLI-005).',
-        fields: [{ label: 'Corte', value: '02/12/2026' }],
-        press: 'Actualizar corte del 02/12/2026',
-        say:
-          `• El sistema agrupa las dos compras de Luis con interés compensatorio hasta su pago el 12 de diciembre.\n`
-          + `• Vemos S/ ${LUIS.capital} de capital y S/ ${LUIS.interes} de interés para un total de S/ ${LUIS.total}.`,
-        show: [`Luis (CLI-005): S/ ${LUIS.capital} + S/ ${LUIS.interes} = S/ ${LUIS.total} al 12/12`],
-      },
-      {
-        id: 'ciclo-maria',
-        do: 'Cambia al corte "17/11/2026" y abre la fila de María (CLI-001).',
-        fields: [{ label: 'Corte', value: '17/11/2026' }],
-        say:
-          '• En el corte del 17 de noviembre la lista de María se emitió por S/ 142.78 al 28 de noviembre.\n'
-          + '• Como han pasado 5 días desde el vencimiento, hoy su total actualizado sube a S/ 143.19.',
-        show: ['María (17/11): emitida S/ 142.78 -> hoy S/ 143.19 (5 d atraso)'],
-      },
-    ],
-    show: [`Luis (02/12): S/ ${LUIS.total}`, 'María (17/11): S/ 142.78 -> S/ 143.19 hoy'],
-    covers: ['Prueba 8'],
-    mutates: true,
-    minutes: 0.85,
-  },
-  {
-    id: 'paso-07',
-    section: 'Tienda · Cuentas',
-    title: 'Estado de cuenta de María',
-    window: 'tienda',
-    route: '/store/accounts',
-    targetTimeRange: '04:50 - 05:40',
-    guideImage: '/assets/demo/steps/paso-07.png',
-    guideCaption: 'Recuadro rojo: Exigible hoy S/ 143.19, Por vencer 28/12 S/ 128.61, desglose y botones PDF / WhatsApp.',
-    say:
-      '• En Cuentas el bodeguero ve el estado completo del cliente en una sola vista.\n'
-      + '• Consultemos a María antes de mostrarle su propio portal.',
-    actions: [
-      {
-        id: 'abrir',
-        do: 'Abre "Cuentas" (/store/accounts).',
-        say:
-          '• Abrimos la pantalla de estados de cuenta.\n'
-          + '• Aquí consultaremos la situación completa de María.',
-        show: [],
-      },
-      {
-        id: 'maria',
-        do: 'Selecciona a María Mendoza y señala Exigible hoy S/ 143.19, Por vencer S/ 128.61 y botones PDF / WhatsApp.',
-        fields: [{ label: 'Cliente consultado', value: 'María Mendoza' }],
-        say:
-          '• Vemos S/ 143.19 exigibles hoy y S/ 128.61 proyectados para el 28 de diciembre.\n'
-          + '• El desglose muestra mora S/ 0.07, compensatorio S/ 5.09 y capital S/ 138.03.\n'
-          + '• También están listos los botones para exportar el PDF o compartir por WhatsApp.',
-        show: [
-          'TOTAL A PAGAR HOY: S/ 143.19',
-          'Por vencer 28/12/2026: S/ 128.61',
-          'Desglose: Mora 0.07 · Comp. 5.09 · Capital 138.03',
-          'Botones PDF y WhatsApp listos',
-        ],
-      },
-    ],
-    show: ['Exigible hoy: S/ 143.19', 'Por vencer 28/12: S/ 128.61', 'PDF y WhatsApp'],
-    covers: ['Prueba 8', 'Verificación e'],
-    minutes: 0.85,
-  },
-  {
-    id: 'paso-08',
-    section: 'Cliente · Portal',
-    title: 'Portal de María (espejo cliente)',
-    window: 'cliente',
-    route: '/login',
-    login: MARIA,
-    targetTimeRange: '05:40 - 06:20',
-    guideImage: '/assets/demo/steps/paso-08.png',
-    guideCaption: 'Recuadro rojo: /client/account mostrando exactamente S/ 143.19 hoy y S/ 128.61 al 28/12.',
-    say:
-      '• Pasamos a la segunda pestaña donde María consulta su cuenta desde su propio acceso.\n'
-      + '• Veremos la misma cifra al céntimo para dar transparencia total al cliente.',
-    actions: [
-      {
-        id: 'pestana',
-        do: 'Cambia a la pestaña "María" (/login).',
-        say:
-          '• Abrimos la pestaña dedicada del cliente sin cerrar la sesión de la tienda.\n'
-          + '• Entraremos con el usuario de María.',
-        show: [],
-      },
-      {
-        id: 'credenciales',
-        do: 'Elige perfil "Cliente", ingresa maria.mendoza / ClienteMaria2026! y pulsa "Iniciar sesión".',
-        fields: [
-          { label: 'Perfil', value: 'Cliente' },
-          { label: 'Usuario o correo', value: MARIA.user },
-          { label: 'Contraseña', value: MARIA.password },
-        ],
-        press: 'Iniciar sesión',
-        say:
-          '• Ingresamos al portal de cliente en /client/account.\n'
-          + '• Comparamos de inmediato los saldos con lo que vio la tienda.',
-        show: [],
-      },
-      {
-        id: 'resumen',
-        do: 'Señala "Debes pagar hoy S/ 143.19" y "Por vencer S/ 128.61 · 28/12/2026".',
-        say:
-          '• El portal muestra los mismos S/ 143.19 por pagar hoy y S/ 128.61 para el 28 de diciembre.\n'
-          + '• Su crédito disponible es S/ 74.83 de una línea de S/ 500.00.',
-        show: [
-          'Debes pagar hoy: S/ 143.19',
-          'Por vencer 28/12/2026: S/ 128.61',
-          'Disponible: S/ 74.83 / 500.00',
-        ],
-      },
-    ],
-    show: ['Portal María = Tienda: S/ 143.19 hoy · S/ 128.61 el 28/12'],
-    covers: ['Prueba 9', 'Verificación e'],
-    minutes: 0.65,
-  },
-  {
-    id: 'paso-09',
-    section: 'Tienda · Cobrar',
-    title: 'Cobrar a María por Yape (Art. 1257)',
-    window: 'tienda',
-    route: '/store/collections',
-    targetTimeRange: '06:20 - 07:30',
-    guideImage: '/assets/demo/steps/paso-09.png',
-    guideCaption: 'Recuadro rojo: Yape/Plin, OP-778219, barras de imputación Mora 0.07 -> Comp 5.09 -> Capital 138.03.',
-    voucherImage: '/assets/demo/vouchers/yape-maria-143-19.png',
-    voucherLabel: 'Voucher Yape · S/ 143.19 · OP-778219',
-    say:
-      '• Volvemos a la tienda para cobrar la deuda vencida de María con su voucher Yape.\n'
-      + '• Veremos la imputación legal de pagos y la liberación inmediata de su línea.',
-    actions: [
-      {
-        id: 'abrir',
-        do: 'Vuelve a la pestaña "Tienda" y abre "Cobrar" (/store/collections).',
-        say:
-          '• Abrimos el módulo de cobranza en la pestaña de la bodega.\n'
-          + '• Buscamos a María por su DNI para cargar su lista vencida.',
-        show: [],
-      },
-      {
-        id: 'maria',
-        do: 'Busca y selecciona a María Mendoza (DNI 72819043).',
-        fields: [{ label: 'Cliente a cobrar', value: 'María Mendoza' }],
-        say:
-          '• Se carga el total exigible de S/ 143.19.\n'
-          + '• La tarjeta de imputación desglosa Mora S/ 0.07, Compensatorio S/ 5.09 y Capital S/ 138.03.',
-        show: ['Mora S/ 0.07 -> Comp. S/ 5.09 -> Capital S/ 138.03 = S/ 143.19'],
-      },
-      {
-        id: 'yape',
-        do: 'Abre "Ver voucher Yape/Plin preparado", elige "Yape / Plin", ingresa OP-778219 y cobra.',
-        fields: [
-          { label: 'Medio de pago', value: 'Yape / Plin' },
-          { label: 'N.º de operación', value: 'OP-778219' },
-        ],
-        press: 'Registrar cobro y emitir comprobante',
-        say:
-          '• Verificamos el voucher Yape por S/ 143.19 con operación OP-778219.\n'
-          + '• Registramos el cobro íntegro y el disponible de María sube a S/ 218.02.',
-        show: ['Comprobante emitido · OP-778219 · Disponible S/ 218.02'],
-      },
-      {
-        id: 'portal',
-        window: 'cliente',
-        do: 'Cambia a la pestaña "María" y recarga (F5) para confirmar S/ 0.00 exigible hoy.',
-        say:
-          '• Al recargar su portal, María ve S/ 0.00 por pagar hoy.\n'
-          + '• Solo queda programado su vencimiento futuro del 28 de diciembre por S/ 128.61.',
-        show: ['Portal María actualizado: S/ 0.00 hoy · S/ 128.61 al 28/12'],
-      },
-    ],
-    show: [
-      'Imputación: Mora 0.07 -> Comp. 5.09 -> Capital 138.03',
-      'Yape OP-778219 · S/ 143.19',
-      'Portal María: S/ 0.00 hoy',
-    ],
-    ifAsked: [
-      {
-        q: '¿Por qué no se permite cobrar un abono parcial?',
-        a: 'Por el principio de pago íntegro del Código Civil, se cobra el total exigible de la lista vencida.',
-      },
-    ],
-    covers: ['Prueba 6a', 'Prueba 8'],
-    mutates: true,
-    minutes: 1.15,
-  },
-  {
-    id: 'paso-10',
-    section: 'Tienda · Cobrar',
-    title: 'Pago anticipado de Elena (Plin)',
-    window: 'tienda',
-    route: '/store/collections',
-    targetTimeRange: '07:30 - 08:30',
-    guideImage: '/assets/demo/steps/paso-10.png',
-    guideCaption: 'Recuadro rojo: tarjeta Liquidación anticipada REC-9105 a 9 días (S/ 241.44, ahorro S/ 4.06) y Plin OP-884310.',
-    voucherImage: '/assets/demo/vouchers/plin-elena-241-44.png',
-    voucherLabel: 'Voucher Plin · S/ 241.44 · OP-884310',
-    say:
-      '• Si un cliente prepaga antes de su fecha de pago, solo paga el interés de los días usados.\n'
-      + '• Veamos el prepago de la licuadora REC-9105 de Elena con su voucher Plin.',
-    actions: [
-      {
-        id: 'elena',
-        do: 'Vuelve a "Tienda" ("Siguiente cobranza") y selecciona a Elena Vargas (DNI 46829105).',
-        fields: [{ label: 'Cliente a cobrar', value: 'Elena Vargas' }],
-        say:
-          '• Elena tiene la compra REC-9105 que normalmente vencería el 28 de diciembre.\n'
-          + '• Como solo pasaron 9 días desde la compra, liquidarla hoy cuesta S/ 241.44 con un ahorro de S/ 4.06.',
-        show: ['REC-9105 a 9 días: S/ 241.44 · Ahorro S/ 4.06 frente al 28/12'],
-      },
-      {
-        id: 'liquidar',
-        do: 'Pulsa "Liquidar anticipadamente", abre el voucher Plin, elige "Yape / Plin", ingresa OP-884310 y confirma.',
-        fields: [
-          { label: 'Medio de pago', value: 'Yape / Plin' },
-          { label: 'N.º de operación', value: 'OP-884310' },
-        ],
-        press: 'Confirmar liquidación',
-        say:
-          '• Verificamos el voucher Plin por S/ 241.44 con operación OP-884310.\n'
-          + '• Confirmamos la liquidación anticipada y el ahorro queda registrado en el comprobante.',
-        show: ['Liquidación confirmada · S/ 241.44 · OP-884310'],
-      },
-    ],
-    show: ['REC-9105 (9 días): S/ 241.44', 'Ahorro: S/ 4.06', 'Plin OP-884310'],
-    covers: ['Prueba 7'],
-    mutates: true,
-    minutes: 1.0,
-  },
-  {
-    id: 'paso-11',
-    section: 'Tienda · Simulador',
-    title: 'Simulador financiero exacto',
-    window: 'tienda',
-    route: '/store/simulator',
-    targetTimeRange: '08:30 - 09:15',
-    guideImage: '/assets/demo/steps/paso-11.png',
-    guideCaption: 'Recuadro rojo: TNA 36 % anual, método francés, cronograma con cuotas iguales y resumen TEA / TEM / TCEA.',
-    say:
-      '• Antes de vender, la tienda puede proyectar cualquier cronograma en el Simulador.\n'
-      + '• Probemos una tasa nominal anual del 36 % con capitalización diaria en modo libre.',
-    actions: [
-      {
-        id: 'abrir',
-        do: 'Abre "Simulador" (/store/simulator) con "Parámetros personalizados (simulación libre)".',
-        say:
-          '• Dejamos la simulación libre para ingresar parámetros sin afectar a ningún cliente.\n'
-          + '• Así la tienda explica el plan de pagos antes de confirmar una compra.',
-        show: [],
-      },
-      {
-        id: 'calcular',
-        do: 'Elige Nominal · Anual · 36, monto 500, 3 cuotas, sin gracia y pulsa "Calcular cronograma".',
-        fields: [
-          { label: 'Tipo tasa · Plazo tasa · Tasa (%)', value: 'Nominal · Anual · 36' },
-          { label: 'Monto', value: '500' },
-          { label: 'Cuotas', value: '3' },
-          { label: 'Aplicar dias de gracia del ciclo', value: 'No' },
-        ],
-        press: 'Calcular cronograma',
-        say:
-          '• La TNA 36 % cap. diaria se convierte a TEA 43.3071610 % y su TEM equivalente.\n'
-          + '• El método francés distribuye las 3 cuotas al céntimo con saldo final cero.\n'
-          + '• El motor local y el servidor producen exactamente los mismos decimales.',
-        show: ['TNA 36 % cap. diaria -> TEA 43.3071610 %', 'Método francés exacto al céntimo (360/30)'],
-      },
-    ],
-    show: ['TNA 36 % diaria -> TEA 43.3071610 %', 'Método francés exacto al céntimo'],
-    covers: ['Verificación c'],
-    minutes: 0.75,
-  },
-  {
-    id: 'paso-12',
-    section: 'Admin · Plataforma y cierre',
-    title: 'Topes BCRP, Auditoría y Cierre',
-    window: 'admin',
-    route: '/admin/rate-caps',
-    login: ADMIN,
-    targetTimeRange: '09:15 - 10:00',
-    guideImage: '/assets/demo/steps/paso-12.png',
-    guideCaption: 'Recuadro rojo: Topes BCRP 114.68 % / 17.20 %, menú Tiendas y bitácora inmutable en Auditoría.',
-    say:
-      '• Cerramos con el perfil Admin para mostrar el gobierno de topes BCRP y la trazabilidad.\n'
-      + '• Todas las operaciones que ejecutamos hoy quedan auditadas.',
-    actions: [
-      {
-        id: 'salir',
-        do: 'Pulsa "Salir" en la pestaña Tienda para volver a /login.',
-        say:
-          '• Cerramos la sesión de la bodega para ingresar como administrador de Credi.\n'
-          + '• Este rol gobierna las reglas de toda la plataforma.',
-        show: [],
-      },
-      {
-        id: 'login',
-        do: 'Elige "Admin.", ingresa admin@credi.pe / AdminCredi2026! y pulsa "Iniciar sesión".',
-        fields: [
-          { label: 'Perfil', value: 'Admin.' },
-          { label: 'Usuario o correo', value: ADMIN.user },
-          { label: 'Contraseña', value: ADMIN.password },
-        ],
-        press: 'Iniciar sesión',
-        say:
-          '• Entramos al panel administrativo de la plataforma.\n'
-          + '• Revisamos tiendas afiliadas, topes vigentes y auditoría.',
-        show: [],
-      },
-      {
-        id: 'topes',
-        do: 'Abre "Topes BCRP" (/admin/rate-caps) y muestra 114.68 % / 17.20 %.',
-        say:
-          '• Aquí se publican los topes semestrales del BCRP: 114.68 % compensatorio y 17.20 % moratorio.\n'
-          + '• Ninguna tienda afiliada puede pactar tasas por encima de estos límites.',
-        show: ['Topes BCRP vigentes: 114.68 % comp. · 17.20 % mora'],
-      },
-      {
-        id: 'auditoria',
-        do: 'Muestra brevemente "Tiendas" y abre "Auditoría" (/admin/audit), pulsa "Consultar bitácora" y cierra.',
-        press: 'Consultar bitácora',
-        say:
-          '• En Tiendas vemos las bodegas afiliadas y en Auditoría la bitácora inmutable de ventas, cobros y prepagos.\n'
-          + '• Con esto completamos todo el flujo financiero en vivo en 10 minutos, muchas gracias.',
-        show: ['Tiendas afiliadas + Bitácora inmutable de operaciones de hoy'],
-      },
-    ],
-    show: ['Topes BCRP: 114.68 % / 17.20 %', 'Bitácora inmutable verificada', 'Cierre de defensa'],
-    ifAsked: [
-      {
-        q: '¿Dónde está implementada la lógica financiera?',
-        a: 'En credi-backend (FinancialEngine, CutoffOverdueCalculator y PaymentAllocationService) con BigDecimal 360/30 y paridad en el frontend.',
-      },
-    ],
-    covers: ['Prueba 1', 'Prueba 10'],
-    minutes: 0.75,
-  },
+export function buildDemoScript(operationalDate?: string | null): readonly DemoStep[] {
+  const d = buildDemoDateContext(operationalDate);
 
-  // ---------- Extra / Preguntas (fuera del reloj de 10 minutos) ----------
+  return [
+    {
+      id: 'preparacion',
+      section: 'Antes de empezar',
+      title: 'Dejar todo listo (no se comparte)',
+      window: 'preparacion',
+      say:
+        `Antes de compartir pantalla, verifico que el servidor esté despierto y marcando hoy ${d.todayFull} en hora de Lima. `
+        + 'Reinicio los datos de la demo para partir con los saldos exactos y abro dos pestañas limpias en la ventana compartida: Tienda y María.',
+      terms: ['Corte', 'Exigible hoy'],
+      actions: [
+        {
+          id: 'clave',
+          do: 'Pulsa "Clave demo" y pega la clave si aún no está guardada.',
+          show: [],
+        },
+        {
+          id: 'servidor',
+          do: `Confirma "Servidor listo" y fecha ${d.todayFull} (si duerme, pulsa "Despertar servidor").`,
+          show: [`Servidor listo · ${d.todayFull}`],
+        },
+        {
+          id: 'reiniciar',
+          do: 'Pulsa "Reiniciar demo" para cargar el estado limpio de Bodega Don José.',
+          show: [],
+        },
+        {
+          id: 'ventanas',
+          do: 'En Ventana 1 (compartida), abre pestaña "Tienda" y pestaña "María" en /login, sin marcar "Recordar sesión".',
+          show: [],
+        },
+        {
+          id: 'compartir',
+          do: 'Comparte solo Ventana 1 con "Tienda" activa (zoom 110 %) y deja esta consola en tu segunda pantalla.',
+          show: [],
+        },
+      ],
+      show: [`Servidor listo · ${d.todayFull} · 2 pestañas en Ventana 1`],
+      minutes: 2,
+    },
+    {
+      id: 'paso-01',
+      section: 'Inicio · Acceso',
+      title: 'Entrar como Bodega Don José',
+      window: 'tienda',
+      route: '/login',
+      login: TIENDA,
+      targetTimeRange: '00:00 - 00:35',
+      guideImage: '/assets/demo/steps/paso-01.png',
+      guideCaption: 'Recuadro rojo: perfil Tienda, usuario, clave y botón Iniciar sesión.',
+      say:
+        `Buenos días profesor, hoy ${d.todayNatural} vamos a recorrer el ciclo completo del crédito comercial en Credi con Bodega Don José. `
+        + 'La plataforma separa tres accesos: Tienda para el bodeguero, Cliente para quien compra fiado y Admin para la supervisión regulatoria. '
+        + 'Empezamos ingresando como Bodega Don José.',
+      terms: ['Ley 27291'],
+      actions: [
+        {
+          id: 'abrir',
+          do: 'En /login, señala los tres perfiles: Tienda, Cliente y Admin.',
+          show: ['Perfiles: Tienda · Cliente · Admin.'],
+        },
+        {
+          id: 'credenciales',
+          do: 'Elige "Tienda", ingresa las credenciales sin marcar "Recordar sesión" y pulsa "Iniciar sesión".',
+          fields: [
+            { label: 'Perfil', value: 'Tienda' },
+            { label: 'Usuario o correo', value: TIENDA.user },
+            { label: 'Contraseña', value: TIENDA.password },
+          ],
+          press: 'Iniciar sesión',
+          show: [],
+        },
+      ],
+      show: [`Bodega Don José · Fecha operativa ${d.todayFull}`],
+      ifAsked: [
+        {
+          q: '¿Con qué fecha trabaja el sistema?',
+          a: `Con el reloj operativo real de Lima (${d.todayFull}), sincronizado entre servidor y navegador para alinear cortes, vencimientos e intereses.`,
+        },
+      ],
+      covers: ['Acceso por roles'],
+      minutes: 0.6,
+    },
+    {
+      id: 'paso-02',
+      section: 'Tienda · Cartera',
+      title: 'Cartera y Exigible hoy',
+      window: 'tienda',
+      route: '/store/clients',
+      targetTimeRange: '00:35 - 01:20',
+      guideImage: '/assets/demo/steps/paso-02.png',
+      guideCaption: 'Recuadro rojo: Exigible hoy de María (S/ 143.19, atraso 5 d) y Bloqueado de Jorge (S/ 313.74).',
+      say:
+        'Aquí estamos en la cartera de clientes y lo primero que ve el bodeguero es a quién debe cobrar hoy. '
+        + `Esta primera tarjeta es de María Mendoza: su lista venció el ${d.mariaDueNatural}, así que lleva 5 días de atraso y tiene S/ 143.19 exigibles hoy. `
+        + 'Al lado vemos a Jorge Benítez, que supera los 30 días de atraso y aparece bloqueado automáticamente con S/ 313.74; más abajo Elena Vargas y Luis Paredes están al día con S/ 0.00 exigible.',
+      terms: ['Exigible hoy', 'Vencido / con atraso', 'Bloqueo'],
+      actions: [
+        {
+          id: 'abrir',
+          do: 'En /store/clients, señala las tarjetas de María Mendoza, Jorge Benítez, Elena Vargas y Luis Paredes.',
+          show: [
+            'María Mendoza (CLI-001): Exigible hoy S/ 143.19 · 5 d atraso',
+            'Jorge Benítez (CLI-003): S/ 313.74 · Bloqueado',
+            'Elena y Luis: S/ 0.00 · Al día',
+          ],
+        },
+        {
+          id: 'con-atraso',
+          do: 'Toca el filtro "Con atraso" para aislar morosos y regresa a "Todos".',
+          show: ['Filtro Con atraso -> María S/ 143.19'],
+        },
+      ],
+      show: [
+        'María Mendoza: S/ 143.19 exigible (5 d atraso)',
+        'Jorge Benítez: S/ 313.74 bloqueado',
+        'Elena y Luis: S/ 0.00 al día',
+      ],
+      ifAsked: [
+        {
+          q: '¿Por qué María debe S/ 143.19 hoy si su deuda total es S/ 425.17?',
+          a: `Porque hoy solo es exigible la lista que venció el ${d.mariaDueFull} (S/ 143.19). Sus cuotas futuras de S/ 281.98 todavía no vencen y no generan mora.`,
+        },
+      ],
+      covers: ['Prueba 8', 'Verificación f'],
+      minutes: 0.75,
+    },
+    {
+      id: 'paso-03',
+      section: 'Tienda · Condiciones',
+      title: 'Tasa nominal de Elena y tope BCRP',
+      window: 'tienda',
+      route: '/store/clients/33333333-3333-4333-8333-000000000004/edit',
+      targetTimeRange: '01:20 - 02:05',
+      guideImage: '/assets/demo/steps/paso-03.png',
+      guideCaption: 'Recuadro rojo: TNA 24 % cap. diaria -> TEA 27.1147500 %, TEM 2.0194542 % y sello tope BCRP.',
+      say:
+        'Este es el caso de Elena Vargas. A diferencia de María, Elena pactó una TNA del 24 % anual con capitalización diaria, bajo aceptación electrónica de la Ley 27291. '
+        + 'En base comercial de 360 días, esa tasa nominal equivale a una TEA del 27.1147500 % y una TEM de 2.0194542 %, que se lee como dos punto cero uno nueve cuatro cinco cuatro dos por ciento mensual. '
+        + `El indicador confirma que está muy por debajo del tope BCRP vigente de 114.68 % para el semestre ${BCRP_WINDOW_LABEL}.`,
+      terms: ['TNA', 'TEA', 'TEM', 'Tope BCRP'],
+      actions: [
+        {
+          id: 'abrir',
+          do: 'Pulsa "Editar" en la tarjeta de Elena Vargas (CLI-004).',
+          show: [],
+        },
+        {
+          id: 'tasas',
+          do: 'Baja a "Tasas pactadas" y señala TNA 24 % cap. diaria, TEA 27.1147500 %, TEM 2.0194542 % y el sello BCRP.',
+          show: [
+            'TNA 24 % cap. diaria -> TEA 27.1147500 %',
+            'TEM equivalente (360/30): 2.0194542 %',
+            'Dentro del tope BCRP vigente (114.68 %)',
+          ],
+        },
+      ],
+      show: ['TNA 24 % diaria -> TEA 27.1147500 %', 'TEM 2.0194542 %', 'Tope BCRP 114.68 % OK'],
+      ifAsked: [
+        {
+          q: '¿Cómo se convierte la TNA de Elena a TEA y TEM?',
+          a: 'Con año comercial de 360 días: TEA = (1 + 0.24 / 360)^360 - 1 = 27.1147500 %, y TEM = (1 + TEA)^(30 / 360) - 1 = 2.0194542 %.',
+        },
+      ],
+      covers: ['Prueba 3'],
+      minutes: 0.75,
+    },
+    {
+      id: 'paso-04',
+      section: 'Tienda · Catálogo',
+      title: 'Catálogo, doble precio y estado Agotado',
+      window: 'tienda',
+      route: '/store/catalog',
+      targetTimeRange: '02:05 - 02:45',
+      guideImage: '/assets/demo/steps/paso-04.png',
+      guideCaption: 'Recuadro rojo: foto del producto, precio contado vs. crédito, pestañas de estado y códigos ELE / CAN-001.',
+      say:
+        'En el catálogo cada producto separa su precio al contado del precio a crédito, porque el precio a crédito es el capital base al vender fiado. '
+        + 'Arriba tenemos las pestañas de estado: Activos, Agotados, Dados de baja y Todos. En Agotados, por ejemplo, está el producto BEB-003 sin stock, que queda bloqueado para venderse a crédito en el punto de venta. '
+        + 'Ahora filtramos CAN-001, la Canasta Familiar Premium de S/ 170.00 al contado y S/ 180.00 a crédito, para vendérsela a Elena.',
+      terms: ['Producto agotado', 'Pago único'],
+      actions: [
+        {
+          id: 'abrir',
+          do: 'Abre "Catálogo", señala las pestañas Activos / Agotados (BEB-003) / Dados de baja y los dobles precios.',
+          show: ['Pestañas Activos · Agotados (BEB-003) · Dados de baja', 'ELE-003: Contado S/ 510 · Crédito S/ 540'],
+        },
+        {
+          id: 'can-001',
+          do: 'Busca "CAN-001" para mostrar la Canasta Familiar Premium (S/ 180.00 a crédito).',
+          fields: [{ label: 'Buscar', value: 'CAN-001' }],
+          show: ['CAN-001: Contado S/ 170.00 · Crédito S/ 180.00'],
+        },
+      ],
+      show: ['BEB-003 Agotado bloqueado', 'CAN-001: S/ 180.00 a crédito'],
+      covers: ['Prueba 2'],
+      minutes: 0.65,
+    },
+    {
+      id: 'paso-05',
+      section: 'Tienda · Vender',
+      title: 'Venta en 3 cuotas con gracia total',
+      window: 'tienda',
+      route: '/store/pos',
+      targetTimeRange: '02:45 - 04:00',
+      guideImage: '/assets/demo/steps/paso-05.png',
+      guideCaption: 'Recuadro rojo: periodo de gracia, capital P\', 3 cuotas constantes, TCEA del cronograma y Registrar compra.',
+      say:
+        'Pasamos a Vender para registrar la compra de Elena Vargas por S/ 180.00 en 3 cuotas con periodo de gracia total hasta la primera fecha de pago de su ciclo. '
+        + 'Durante esos días de gracia no se cobra cuota, pero el capital se capitaliza con la tasa diaria exacta TED de 0.0666667 % para formar el nuevo capital P prima. '
+        + 'Sobre ese P prima aplicamos el método francés con la TEM de 2.0194542 %, logrando 3 cuotas iguales que cierran el saldo insoluto en S/ 0.00, y mostramos la TCEA real del cronograma fechado antes de emitir el ticket REC-9106.',
+      terms: ['Periodo de gracia', "P'", 'Método francés', 'TCEA'],
+      actions: [
+        {
+          id: 'abrir',
+          do: 'Abre "Vender" (/store/pos).',
+          show: [],
+        },
+        {
+          id: 'cliente',
+          do: 'Selecciona a Elena Vargas en "Cliente".',
+          fields: [{ label: 'Cliente', value: 'Elena Vargas' }],
+          show: [],
+        },
+        {
+          id: 'producto',
+          do: 'Agrega "CAN-001", elige "En cuotas", "3" cuotas y deja el periodo de gracia en "Sí".',
+          fields: [
+            { label: 'Buscar producto', value: 'CAN-001' },
+            { label: 'Modalidad de pago', value: 'En cuotas' },
+            { label: 'Numero de cuotas', value: '3' },
+            { label: 'Aplicar periodo de gracia hasta pago del ciclo', value: 'Sí' },
+          ],
+          show: ['Capital S/ 180.00 · 3 cuotas · Gracia hasta el pago del ciclo'],
+        },
+        {
+          id: 'auditoria',
+          do: 'Abre "Auditoría financiera (Método francés)" y señala P\', las 3 cuotas iguales y la TCEA.',
+          show: [
+            "P' capitalizado con TED diaria",
+            '3 cuotas iguales (Método francés) · Saldo final 0.00',
+            'TCEA calculada sobre fechas reales (base 360)',
+          ],
+        },
+        {
+          id: 'registrar',
+          do: 'Pulsa "Registrar compra a credito" y muestra el ticket REC-9106.',
+          press: 'Registrar compra a credito',
+          show: ['Compra registrada · Ticket REC-9106'],
+        },
+      ],
+      show: ['Capital S/ 180.00 -> P\'', '3 cuotas iguales · Saldo 0.00', 'Ticket REC-9106'],
+      ifAsked: [
+        {
+          q: '¿Por qué la TCEA es distinta a la TEA pactada?',
+          a: 'Porque la TCEA es la TIR anualizada (base 360) de todos los flujos de caja en sus fechas exactas, incluyendo el periodo de gracia inicial; aquí no hay comisiones ni seguros.',
+        },
+      ],
+      covers: ['Prueba 5', 'Verificación b'],
+      mutates: true,
+      minutes: 1.25,
+    },
+    {
+      id: 'paso-06',
+      section: 'Tienda · Listas al corte',
+      title: 'Listas al corte en vivo',
+      window: 'tienda',
+      route: '/store/cutoffs',
+      targetTimeRange: '04:00 - 04:50',
+      guideImage: '/assets/demo/steps/paso-06.png',
+      guideCaption: `Recuadro rojo: corte ${d.luisCutoffShort} de Luis (S/ 128.14) y corte ${d.mariaCutoffShort} de María (S/ 142.78 -> S/ 143.19).`,
+      say:
+        'Ahora vamos a Listas al corte, donde el sistema agrupa lo comprado en cada ciclo cerrado. '
+        + `Primero vemos a Luis Paredes, cuyo ciclo cerró el ${d.luisCutoffNatural} a las 23:59 para pagar el ${d.luisDueNatural}: al generar su lista en vivo suma S/ ${LUIS.capital} de capital más S/ ${LUIS.interes} de compensatorio, dando S/ ${LUIS.total}. `
+        + `Luego revisamos el corte del ${d.mariaCutoffNatural} de María Mendoza: se emitió en S/ 142.78 para el ${d.mariaDueNatural}, y por sus 5 días de atraso hoy se actualiza a S/ 143.19.`,
+      terms: ['Corte', 'Lista al corte', 'Compensatorio por atraso'],
+      actions: [
+        {
+          id: 'abrir',
+          do: 'Abre "Listas al corte" (/store/cutoffs).',
+          show: [],
+        },
+        {
+          id: 'ciclo-luis',
+          do: `Elige el corte "${d.luisCutoffFull}", pulsa "Actualizar corte" y abre a Luis Paredes (CLI-005).`,
+          fields: [{ label: 'Corte', value: d.luisCutoffFull }],
+          press: `Actualizar corte del ${d.luisCutoffFull}`,
+          show: [`Luis (CLI-005): S/ ${LUIS.capital} + S/ ${LUIS.interes} = S/ ${LUIS.total} al ${d.luisDueShort}`],
+        },
+        {
+          id: 'ciclo-maria',
+          do: `Cambia al corte "${d.mariaCutoffFull}" y abre la fila de María Mendoza (CLI-001).`,
+          fields: [{ label: 'Corte', value: d.mariaCutoffFull }],
+          show: [`María (${d.mariaCutoffShort}): emitida S/ 142.78 -> hoy S/ 143.19 (5 d atraso)`],
+        },
+      ],
+      show: [`Luis (${d.luisCutoffShort}): S/ ${LUIS.total}`, `María (${d.mariaCutoffShort}): S/ 142.78 -> S/ 143.19 hoy`],
+      covers: ['Prueba 8'],
+      mutates: true,
+      minutes: 0.85,
+    },
+    {
+      id: 'paso-07',
+      section: 'Tienda · Cuentas',
+      title: 'Estado de cuenta de María',
+      window: 'tienda',
+      route: '/store/accounts',
+      targetTimeRange: '04:50 - 05:40',
+      guideImage: '/assets/demo/steps/paso-07.png',
+      guideCaption: `Recuadro rojo: Exigible hoy S/ 143.19, Por vencer ${d.mariaNextDueShort} S/ 128.61, desglose y botones PDF / WhatsApp.`,
+      say:
+        'En Cuentas, el bodeguero consulta el estado completo de María Mendoza antes de cobrarle. '
+        + `Arriba destaca el total exigible hoy de S/ 143.19, separado de los S/ 128.61 que recién vencen el ${d.mariaNextDueNatural}. `
+        + 'El desglose detalla S/ 0.07 de mora, S/ 5.09 de interés compensatorio (4.75 del corte más 0.34 de atraso) y S/ 138.03 de capital, con los botones listos para exportar PDF o enviar por WhatsApp.',
+      terms: ['Exigible hoy', 'Por vencer', 'Deuda total'],
+      actions: [
+        {
+          id: 'abrir',
+          do: 'Abre "Cuentas" (/store/accounts).',
+          show: [],
+        },
+        {
+          id: 'maria',
+          do: 'Selecciona a María Mendoza y señala Exigible hoy S/ 143.19, Por vencer, el desglose y los botones PDF / WhatsApp.',
+          fields: [{ label: 'Cliente consultado', value: 'María Mendoza' }],
+          show: [
+            'TOTAL A PAGAR HOY: S/ 143.19',
+            `Por vencer ${d.mariaNextDueFull}: S/ 128.61`,
+            'Desglose: Mora 0.07 · Comp. 5.09 · Capital 138.03',
+          ],
+        },
+      ],
+      show: ['Exigible hoy: S/ 143.19', `Por vencer ${d.mariaNextDueShort}: S/ 128.61`, 'PDF y WhatsApp'],
+      covers: ['Prueba 8', 'Verificación e'],
+      minutes: 0.85,
+    },
+    {
+      id: 'paso-08',
+      section: 'Cliente · Portal',
+      title: 'Portal de María (espejo cliente)',
+      window: 'cliente',
+      route: '/login',
+      login: MARIA,
+      targetTimeRange: '05:40 - 06:20',
+      guideImage: '/assets/demo/steps/paso-08.png',
+      guideCaption: `Recuadro rojo: /client/account mostrando exactamente S/ 143.19 hoy y S/ 128.61 al ${d.mariaNextDueShort}.`,
+      say:
+        'Cambiamos ahora a la pestaña de María Mendoza para ver exactamente qué ve el cliente desde su celular o navegador. '
+        + `Sin cerrar la sesión de la bodega, entramos con su usuario y confirmamos el mismo saldo al céntimo: S/ 143.19 por pagar hoy, S/ 128.61 para el ${d.mariaNextDueNatural} y S/ 74.83 de línea disponible sobre S/ 500.00.`,
+      terms: ['Línea de crédito y disponible', 'Por vencer'],
+      actions: [
+        {
+          id: 'pestana',
+          do: 'Cambia a la pestaña "María" en /login.',
+          show: [],
+        },
+        {
+          id: 'credenciales',
+          do: 'Elige perfil "Cliente", ingresa las credenciales de María y pulsa "Iniciar sesión".',
+          fields: [
+            { label: 'Perfil', value: 'Cliente' },
+            { label: 'Usuario o correo', value: MARIA.user },
+            { label: 'Contraseña', value: MARIA.password },
+          ],
+          press: 'Iniciar sesión',
+          show: [],
+        },
+        {
+          id: 'resumen',
+          do: `Señala "Debes pagar hoy S/ 143.19", "Por vencer S/ 128.61 · ${d.mariaNextDueFull}" y disponible S/ 74.83.`,
+          show: [
+            'Debes pagar hoy: S/ 143.19',
+            `Por vencer ${d.mariaNextDueFull}: S/ 128.61`,
+            'Disponible: S/ 74.83 / 500.00',
+          ],
+        },
+      ],
+      show: [`Portal María = Tienda: S/ 143.19 hoy · S/ 128.61 el ${d.mariaNextDueShort}`],
+      covers: ['Prueba 9', 'Verificación e'],
+      minutes: 0.65,
+    },
+    {
+      id: 'paso-09',
+      section: 'Tienda · Cobrar',
+      title: 'Cobrar a María por Yape (Art. 1257)',
+      window: 'tienda',
+      route: '/store/collections',
+      targetTimeRange: '06:20 - 07:30',
+      guideImage: '/assets/demo/steps/paso-09.png',
+      guideCaption: 'Recuadro rojo: Yape/Plin, OP-778219 y orden de imputación Mora 0.07 -> Comp. 5.09 -> Capital 138.03.',
+      voucherImage: '/assets/demo/vouchers/yape-maria-143-19.png',
+      voucherLabel: 'Voucher Yape · S/ 143.19 · OP-778219',
+      say:
+        'Regresamos a la bodega para cobrarle a María Mendoza por Yape. Por el artículo 1221 del Código Civil se cobra el total exigible íntegro de S/ 143.19. '
+        + 'Y por el artículo 1257 del Código Civil el sistema imputa el pago en orden estricto: primero los S/ 0.07 de mora, luego los S/ 5.09 de interés compensatorio y finalmente los S/ 138.03 de capital. '
+        + `Registramos la operación OP-778219, su disponible sube a S/ 218.02 y al recargar la pestaña de María su deuda exigible hoy cae a S/ 0.00.`,
+      terms: ['Art. 1221 C.C.', 'Art. 1257 C.C.', 'Interés moratorio (mora)'],
+      actions: [
+        {
+          id: 'abrir',
+          do: 'Vuelve a "Tienda" y abre "Cobrar" (/store/collections).',
+          show: [],
+        },
+        {
+          id: 'maria',
+          do: 'Busca y selecciona a María Mendoza (DNI 72819043).',
+          fields: [{ label: 'Cliente a cobrar', value: 'María Mendoza' }],
+          show: ['Imputación: Mora S/ 0.07 -> Comp. S/ 5.09 -> Capital S/ 138.03'],
+        },
+        {
+          id: 'yape',
+          do: 'Muestra el voucher Yape preparado, elige "Yape / Plin", ingresa OP-778219 y registra el cobro.',
+          fields: [
+            { label: 'Medio de pago', value: 'Yape / Plin' },
+            { label: 'N.º de operación', value: 'OP-778219' },
+          ],
+          press: 'Registrar cobro y emitir comprobante',
+          show: ['Comprobante emitido · OP-778219 · Disponible S/ 218.02'],
+        },
+        {
+          id: 'portal',
+          window: 'cliente',
+          do: 'Cambia a la pestaña "María" y recarga (F5) para confirmar S/ 0.00 exigible hoy.',
+          show: [`Portal María actualizado: S/ 0.00 hoy · S/ 128.61 al ${d.mariaNextDueShort}`],
+        },
+      ],
+      show: [
+        'Imputación: Mora 0.07 -> Comp. 5.09 -> Capital 138.03',
+        'Yape OP-778219 · S/ 143.19',
+        'Portal María: S/ 0.00 hoy',
+      ],
+      ifAsked: [
+        {
+          q: '¿Por qué no se permite cobrar un abono parcial de la lista vencida?',
+          a: 'Por el principio de pago íntegro del Art. 1221 del Código Civil: el acreedor exige el total exigible del ciclo cerrado.',
+        },
+      ],
+      covers: ['Prueba 6a', 'Prueba 8'],
+      mutates: true,
+      minutes: 1.15,
+    },
+    {
+      id: 'paso-10',
+      section: 'Tienda · Cobrar',
+      title: 'Pago anticipado de Elena (Plin)',
+      window: 'tienda',
+      route: '/store/collections',
+      targetTimeRange: '07:30 - 08:30',
+      guideImage: '/assets/demo/steps/paso-10.png',
+      guideCaption: 'Recuadro rojo: tarjeta Liquidación anticipada REC-9105 a 9 días (S/ 241.44, ahorro S/ 4.06) y Plin OP-884310.',
+      voucherImage: '/assets/demo/vouchers/plin-elena-241-44.png',
+      voucherLabel: 'Voucher Plin · S/ 241.44 · OP-884310',
+      say:
+        'Ahora veamos qué ocurre cuando un cliente paga por adelantado: aquí seleccionamos a Elena Vargas para liquidar su compra REC-9105 (la licuadora de S/ 240.00). '
+        + `Elena compró el ${d.elenaPurchaseNatural}, así que han pasado solo 9 días; si esperara al ${d.elenaNormalDueNatural} pagaría S/ 245.50, pero liquidando hoy paga únicamente S/ 241.44 con la tasa diaria TED. `
+        + 'Con su voucher Plin OP-884310 confirmamos la liquidación y el sistema registra un ahorro real de S/ 4.06.',
+      terms: ['Pago anticipado (liquidación)', 'TED'],
+      actions: [
+        {
+          id: 'elena',
+          do: 'Vuelve a "Tienda" ("Siguiente cobranza") y selecciona a Elena Vargas (DNI 46829105).',
+          fields: [{ label: 'Cliente a cobrar', value: 'Elena Vargas' }],
+          show: [`REC-9105 (9 días): S/ 241.44 · Ahorro S/ 4.06 frente al ${d.elenaNormalDueShort}`],
+        },
+        {
+          id: 'liquidar',
+          do: 'Pulsa "Liquidar anticipadamente", abre el voucher Plin, elige "Yape / Plin", ingresa OP-884310 y confirma.',
+          fields: [
+            { label: 'Medio de pago', value: 'Yape / Plin' },
+            { label: 'N.º de operación', value: 'OP-884310' },
+          ],
+          press: 'Confirmar liquidación',
+          show: ['Liquidación confirmada · S/ 241.44 · OP-884310'],
+        },
+      ],
+      show: ['REC-9105 (9 días): S/ 241.44', 'Ahorro: S/ 4.06', 'Plin OP-884310'],
+      covers: ['Prueba 7'],
+      mutates: true,
+      minutes: 1.0,
+    },
+    {
+      id: 'paso-11',
+      section: 'Tienda · Simulador',
+      title: 'Simulador financiero exacto',
+      window: 'tienda',
+      route: '/store/simulator',
+      targetTimeRange: '08:30 - 09:15',
+      guideImage: '/assets/demo/steps/paso-11.png',
+      guideCaption: 'Recuadro rojo: TNA 36 % cap. diaria -> TEA 43.3071610 %, método francés con cuotas iguales.',
+      say:
+        'Antes de concretar una venta, el bodeguero puede proyectar cualquier escenario en el Simulador sin afectar la cartera real. '
+        + 'Probamos una simulación libre de S/ 500.00 en 3 cuotas sin gracia con TNA del 36 % anual y capitalización diaria. '
+        + 'La conversión exacta en año comercial de 360 días nos da una TEA del 43.3071610 % (cuarenta y tres punto tres cero siete uno seis uno cero por ciento) y tres cuotas iguales que cierran el saldo en cero, con paridad total entre navegador y servidor.',
+      terms: ['TNA', 'TEA', 'Año comercial 360/30 y redondeo'],
+      actions: [
+        {
+          id: 'abrir',
+          do: 'Abre "Simulador" (/store/simulator) en modo libre.',
+          show: [],
+        },
+        {
+          id: 'calcular',
+          do: 'Configura Nominal · Anual · 36, monto 500, 3 cuotas, sin gracia y pulsa "Calcular cronograma".',
+          fields: [
+            { label: 'Tipo tasa · Plazo tasa · Tasa (%)', value: 'Nominal · Anual · 36' },
+            { label: 'Monto', value: '500' },
+            { label: 'Cuotas', value: '3' },
+            { label: 'Aplicar dias de gracia del ciclo', value: 'No' },
+          ],
+          press: 'Calcular cronograma',
+          show: ['TNA 36 % cap. diaria -> TEA 43.3071610 %', 'Método francés exacto al céntimo (360/30)'],
+        },
+      ],
+      show: ['TNA 36 % diaria -> TEA 43.3071610 %', 'Método francés exacto al céntimo'],
+      covers: ['Verificación c'],
+      minutes: 0.75,
+    },
+    {
+      id: 'paso-12',
+      section: 'Admin · Plataforma y cierre',
+      title: 'Topes BCRP, Auditoría y Cierre',
+      window: 'admin',
+      route: '/admin/rate-caps',
+      login: ADMIN,
+      targetTimeRange: '09:15 - 10:00',
+      guideImage: '/assets/demo/steps/paso-12.png',
+      guideCaption: 'Recuadro rojo: Topes BCRP 114.68 % / 17.20 %, Tiendas y bitácora inmutable en Auditoría.',
+      say:
+        'Cerramos entrando como Admin de Credi para mostrar el control regulatorio y la trazabilidad completa. '
+        + `En Topes BCRP están cargados los límites vigentes del ${BCRP_WINDOW_LABEL}: 114.68 % para tasa compensatoria y 17.20 % para moratoria (el 15 % truncado a dos decimales), impidiendo cualquier pacto usurario. `
+        + 'Finalmente, en Tiendas vemos los comercios afiliados y en Auditoría queda la bitácora inmutable de cada venta, corte, cobro y liquidación ejecutada hoy. Muchas gracias.',
+      terms: ['Tope BCRP', 'Interés moratorio (mora)'],
+      actions: [
+        {
+          id: 'salir',
+          do: 'Pulsa "Salir" en Tienda para volver a /login.',
+          show: [],
+        },
+        {
+          id: 'login',
+          do: 'Elige "Admin.", ingresa las credenciales de administrador y pulsa "Iniciar sesión".',
+          fields: [
+            { label: 'Perfil', value: 'Admin.' },
+            { label: 'Usuario o correo', value: ADMIN.user },
+            { label: 'Contraseña', value: ADMIN.password },
+          ],
+          press: 'Iniciar sesión',
+          show: [],
+        },
+        {
+          id: 'topes',
+          do: `Abre "Topes BCRP" (/admin/rate-caps) y señala 114.68 % / 17.20 % (${BCRP_WINDOW_LABEL}).`,
+          show: [`Topes BCRP (${BCRP_WINDOW_LABEL}): 114.68 % comp. · 17.20 % mora`],
+        },
+        {
+          id: 'auditoria',
+          do: 'Muestra "Tiendas", abre "Auditoría" (/admin/audit), pulsa "Consultar bitácora" y cierra la exposición.',
+          press: 'Consultar bitácora',
+          show: ['Tiendas afiliadas + Bitácora inmutable de operaciones de hoy'],
+        },
+      ],
+      show: ['Topes BCRP: 114.68 % / 17.20 %', 'Bitácora inmutable verificada', 'Cierre de defensa'],
+      ifAsked: [
+        {
+          q: '¿Dónde reside el motor matemático y qué precisión usa?',
+          a: 'En credi-backend (FinancialEngine, CutoffOverdueCalculator y PaymentAllocationService) usando BigDecimal en base comercial 360/30 con redondeo HALF_UP a céntimos.',
+        },
+      ],
+      covers: ['Prueba 1', 'Prueba 10'],
+      minutes: 0.75,
+    },
 
-  {
-    id: 'extra-validaciones-bcrp',
-    section: 'Extra · Validaciones',
-    title: 'Validaciones de identidad y topes BCRP',
-    window: 'tienda',
-    route: '/store/clients/new',
-    extraOnly: true,
-    optional: true,
-    say:
-      '• Si nos piden probar validaciones negativas, abrimos Nuevo cliente sin guardar.\n'
-      + '• Verificamos DNI, CE, celular y el bloqueo de tasas por encima de los topes BCRP.',
-    actions: [
-      {
-        id: 'abrir',
-        do: 'Abre "Nuevo cliente" (/store/clients/new).',
-        say:
-          '• En el formulario de alta probamos primero la validación de documento.\n'
-          + '• Luego probaremos tasas que exceden los límites legales.',
-        show: [],
-      },
-      {
-        id: 'dni',
-        do: 'Ingresa un DNI incompleto (1234) y muestra el mensaje de 8 dígitos numéricos.',
-        fields: [{ label: 'DNI / CE', value: '1234' }],
-        say:
-          '• El campo exige 8 dígitos exactos para DNI y formato válido para CE o celular.\n'
-          + '• Así evitamos registros duplicados o inconsistentes.',
-        show: ['DNI debe tener exactamente 8 dígitos numéricos'],
-      },
-      {
-        id: 'tope-compensatorio',
-        do: 'Ingresa tasa compensatoria Efectiva Anual 500 %.',
-        fields: [{ label: 'Tasa compensatoria', value: 'Efectiva · Anual · 500' }],
-        say:
-          '• Al colocar 500 % anual, aparece la alerta de que supera el tope BCRP de 114.68 %.\n'
-          + '• El sistema impide guardar condiciones usurarias.',
-        show: ['Supera el tope BCRP vigente (114.68 %)'],
-      },
-      {
-        id: 'tope-moratorio',
-        do: 'Ingresa tasa moratoria Efectiva Anual 36 %.',
-        fields: [{ label: 'Tasa moratoria', value: 'Efectiva · Anual · 36' }],
-        say:
-          '• Con 36 % de mora, supera el tope moratorio de 17.20 % (15 % del compensatorio).\n'
-          + '• Salimos sin guardar para mantener limpia la cartera.',
-        show: ['Mora (36.00 %) supera tope BCRP (17.20 %)'],
-      },
-    ],
-    show: ['DNI 8 dígitos · Topes BCRP 114.68 % / 17.20 % bloquean excesos'],
-    covers: ['Prueba 1', 'Prueba 3'],
-    minutes: 1.5,
-  },
-  {
-    id: 'extra-jorge-tasas',
-    section: 'Extra · Integridad histórica',
-    title: 'Editar tasas de Jorge mantiene su corte S/ 313.74',
-    window: 'tienda',
-    route: '/store/collections',
-    extraOnly: true,
-    optional: true,
-    mutates: true,
-    say:
-      '• Una pregunta frecuente es qué pasa con deudas ya emitidas si cambiamos las tasas del cliente.\n'
-      + '• Comprobaremos que el corte vencido de Jorge conserva sus tasas originales.',
-    actions: [
-      {
-        id: 'abrir',
-        do: 'Abre "Cobrar" (/store/collections).',
-        say:
-          '• Abrimos Cobrar para consultar el saldo vencido actual de Jorge.\n'
-          + '• Ese monto será nuestra referencia antes de editar sus condiciones.',
-        show: [],
-      },
-      {
-        id: 'total',
-        do: 'Selecciona a Jorge Benítez (DNI 10928374).',
-        fields: [{ label: 'Cliente a cobrar', value: 'Jorge Benítez' }],
-        say:
-          '• Antes de editar, verificamos que su lista vencida suma S/ 313.74.\n'
-          + '• La lista usa la TEA 18.50 % y mora 3.50 % pactadas en su corte.',
-        show: ['Antes: S/ 313.74 (TEA 18.50 % · Mora 3.50 %)'],
-      },
-      {
-        id: 'editar',
-        do: 'Abre "Editar" de Jorge (/store/clients/33333333-3333-4333-8333-000000000003/edit).',
-        say:
-          '• Entramos a las condiciones de Jorge para subir sus tasas futuras.\n'
-          + '• El cambio solo afectará compras nuevas registradas desde hoy.',
-        show: [],
-      },
-      {
-        id: 'tasas',
-        do: 'Cambia compensatoria a 30 % y moratoria a 10 %, y pulsa "Guardar cambios".',
-        fields: [
-          { label: 'Tasa compensatoria', value: '30' },
-          { label: 'Tasa moratoria', value: '10' },
-        ],
-        press: 'Guardar cambios',
-        say:
-          '• Guardamos las nuevas tasas con la confirmación de consentimiento.\n'
-          + '• Ahora volvemos a Cobrar para comparar el saldo.',
-        show: ['Condiciones actualizadas a 30 % / 10 %'],
-      },
-      {
-        id: 'volver',
-        do: 'Vuelve a "Cobrar" (/store/collections).',
-        say:
-          '• Regresamos a Cobrar tras guardar el cambio.\n'
-          + '• Seleccionaremos de nuevo a Jorge para verificar su lista ya emitida.',
-        show: [],
-      },
-      {
-        id: 'jorge',
-        do: 'Selecciona de nuevo a Jorge Benítez.',
-        fields: [{ label: 'Cliente a cobrar', value: 'Jorge Benítez' }],
-        say:
-          '• El saldo sigue exactamente en S/ 313.74 con sus tasas históricas.\n'
-          + '• El sistema protege al cliente de cambios retroactivos.',
-        show: ['Después: sigue S/ 313.74 con TEA 18.50 % · Mora 3.50 %'],
-      },
-    ],
-    show: ['Corte emitido de Jorge inalterado: S/ 313.74 antes y después'],
-    covers: ['Prueba 6c', 'Verificación a'],
-    minutes: 1.5,
-  },
-  {
-    id: 'extra-bloqueo-linea',
-    section: 'Extra · Control de riesgo',
-    title: 'Bloqueo POS por línea, intereses y mora > 30 d',
-    window: 'tienda',
-    route: '/store/pos',
-    extraOnly: true,
-    optional: true,
-    say:
-      '• El punto de venta valida en vivo tanto el disponible incluyendo intereses como el bloqueo por atraso.\n'
-      + '• Mostramos los tres escenarios directamente en /store/pos.',
-    actions: [
-      {
-        id: 'abrir',
-        do: 'Abre "Vender" (/store/pos).',
-        say:
-          '• Abrimos el punto de venta para demostrar el control de línea en tiempo real.\n'
-          + '• Probaremos primero un exceso de cupo y luego un cliente bloqueado.',
-        show: [],
-      },
-      {
-        id: 'carlos',
-        do: 'Selecciona a Carlos Ramos.',
-        fields: [{ label: 'Cliente', value: 'Carlos Ramos' }],
-        say:
-          '• Carlos tiene S/ 800.00 disponibles para comprar.\n'
-          + '• Vamos a probar exceder su línea con dos frigobares.',
-        show: ['Carlos: disponible S/ 800.00'],
-      },
-      {
-        id: 'exceso',
-        do: 'Agrega ELE-003 (S/ 540.00) y cambia la cantidad a 2 (S/ 1,080.00).',
-        fields: [
-          { label: 'Buscar producto', value: 'ELE-003' },
-          { label: 'Cantidad (fila del carrito)', value: '2' },
-        ],
-        say:
-          '• Al pasar a 2 unidades (S/ 1,080.00), aparece "Línea insuficiente" y se deshabilita el botón.\n'
-          + '• El disponible descuenta capital e intereses vigentes en cada evaluación.',
-        show: ['2 × 540 = S/ 1,080.00 > S/ 800.00 · Botón bloqueado'],
-      },
-      {
-        id: 'jorge',
-        do: 'Cancela el carrito y selecciona a Jorge Benítez para mostrar el bloqueo por > 30 días de atraso.',
-        fields: [{ label: 'Cliente', value: 'Jorge Benítez' }],
-        say:
-          '• Con Jorge el sistema bloquea la venta incluso antes de añadir productos.\n'
-          + '• Todo cliente con más de 30 días de atraso queda bloqueado automáticamente.',
-        show: ['Jorge: Cliente BLOQUEADO (> 30 días de atraso)'],
-      },
-    ],
-    show: ['Línea insuficiente (Carlos) y Bloqueo automático (Jorge)'],
-    covers: ['Prueba 4', 'Prueba 6c'],
-    minutes: 1.5,
-  },
-  {
-    id: 'extra-sin-conexion',
-    section: 'Extra · Resiliencia',
-    title: 'Modo sin conexión y cálculo local idéntico',
-    window: 'tienda',
-    route: '/store/pos',
-    extraOnly: true,
-    optional: true,
-    mutates: true,
-    say:
-      '• Si la bodega pierde internet, puede seguir vendiendo con la cola local y el motor financiero 360/30.\n'
-      + '• Al volver la red, el servidor revalida línea, precios y sincroniza la venta.',
-    actions: [
-      {
-        id: 'abrir',
-        do: 'Abre "Vender" (/store/pos) y abre DevTools (F12 -> Network -> Offline).',
-        say:
-          '• Abrimos el punto de venta con la red activa para cachear el catálogo y clientes.\n'
-          + '• Luego cortamos la red en DevTools para simular una caída de internet.',
-        show: ['Banner: Modo sin conexión activo'],
-      },
-      {
-        id: 'cliente',
-        do: 'Selecciona a Elena Vargas desde los datos locales.',
-        fields: [{ label: 'Cliente', value: 'Elena Vargas' }],
-        say:
-          '• Elegimos a Elena usando los datos cacheados en el navegador.\n'
-          + '• Sus condiciones crediticias siguen disponibles sin red.',
-        show: [],
-      },
-      {
-        id: 'encolar',
-        do: 'Agrega LAC-003 en Pago único y pulsa "Guardar compra en cola offline".',
-        fields: [
-          { label: 'Buscar producto', value: 'LAC-003' },
-          { label: 'Modalidad de pago', value: 'Pago unico' },
-        ],
-        press: 'Guardar compra en cola offline',
-        say:
-          '• La venta queda en cola local con el indicador de 1 pendiente.\n'
-          + '• También el Simulador sigue calculando al céntimo con el motor local 360/30.',
-        show: ['Cola offline: 1 pendiente'],
-      },
-      {
-        id: 'online',
-        do: 'Restaura Network -> "No throttling" y confirma la sincronización (REC-9107).',
-        say:
-          '• Al volver internet, la venta se envía automáticamente y se confirma el ticket.\n'
-          + '• El backend revalida el disponible antes de persistirla.',
-        show: ['Venta sincronizada · Ticket confirmado'],
-      },
-    ],
-    show: ['Cola offline 72 h + Sincronización automática'],
-    covers: ['Modo offline'],
-    minutes: 1.5,
-  },
-];
+    // ---------- Extra / Preguntas (fuera del reloj de 10 minutos) ----------
+
+    {
+      id: 'extra-validaciones-bcrp',
+      section: 'Extra · Validaciones',
+      title: 'Validaciones de identidad y topes BCRP',
+      window: 'tienda',
+      route: '/store/clients/new',
+      extraOnly: true,
+      optional: true,
+      say:
+        'Si el profesor pide ver validaciones negativas, abrimos Nuevo cliente sin guardar nada. '
+        + 'Probamos un DNI incompleto de 4 dígitos y luego intentamos pactar 500 % compensatorio y 36 % moratorio: el formulario bloquea de inmediato cualquier dato inválido o tasa que exceda los topes BCRP (114.68 % y 17.20 %).',
+      terms: ['Tope BCRP', 'Ley 27291'],
+      actions: [
+        {
+          id: 'abrir',
+          do: 'Abre "Nuevo cliente" (/store/clients/new).',
+          show: [],
+        },
+        {
+          id: 'dni',
+          do: 'Ingresa un DNI incompleto (1234) para mostrar el control de 8 dígitos numéricos.',
+          fields: [{ label: 'DNI / CE', value: '1234' }],
+          show: ['DNI debe tener exactamente 8 dígitos numéricos'],
+        },
+        {
+          id: 'tope-compensatorio',
+          do: 'Ingresa tasa compensatoria Efectiva Anual 500 %.',
+          fields: [{ label: 'Tasa compensatoria', value: 'Efectiva · Anual · 500' }],
+          show: ['Supera el tope BCRP vigente (114.68 %)'],
+        },
+        {
+          id: 'tope-moratorio',
+          do: 'Ingresa tasa moratoria Efectiva Anual 36 % y sal sin guardar.',
+          fields: [{ label: 'Tasa moratoria', value: 'Efectiva · Anual · 36' }],
+          show: ['Mora (36.00 %) supera tope BCRP (17.20 %)'],
+        },
+      ],
+      show: ['DNI 8 dígitos · Topes BCRP 114.68 % / 17.20 % bloquean excesos'],
+      covers: ['Prueba 1', 'Prueba 3'],
+      minutes: 1.5,
+    },
+    {
+      id: 'extra-jorge-tasas',
+      section: 'Extra · Integridad histórica',
+      title: 'Editar tasas de Jorge mantiene su corte S/ 313.74',
+      window: 'tienda',
+      route: '/store/collections',
+      extraOnly: true,
+      optional: true,
+      mutates: true,
+      say:
+        'Ante la pregunta de si cambiarle la tasa a un cliente altera deudas pasadas, usamos el caso de Jorge Benítez. '
+        + 'Su lista vencida actual suma S/ 313.74 calculados con TEA 18.50 % y mora 3.50 %. Subimos sus tasas futuras a 30 % y 10 %, guardamos y al volver a Cobrar comprobamos que la deuda ya emitida sigue exactamente en S/ 313.74.',
+      terms: ['Bloqueo', 'Lista al corte', 'Interés moratorio (mora)'],
+      actions: [
+        {
+          id: 'abrir',
+          do: 'Abre "Cobrar" (/store/collections).',
+          show: [],
+        },
+        {
+          id: 'total',
+          do: 'Selecciona a Jorge Benítez (DNI 10928374) y anota S/ 313.74.',
+          fields: [{ label: 'Cliente a cobrar', value: 'Jorge Benítez' }],
+          show: ['Antes: S/ 313.74 (TEA 18.50 % · Mora 3.50 %)'],
+        },
+        {
+          id: 'editar',
+          do: 'Abre "Editar" de Jorge (/store/clients/33333333-3333-4333-8333-000000000003/edit).',
+          show: [],
+        },
+        {
+          id: 'tasas',
+          do: 'Cambia compensatoria a 30 % y moratoria a 10 %, y pulsa "Guardar cambios".',
+          fields: [
+            { label: 'Tasa compensatoria', value: '30' },
+            { label: 'Tasa moratoria', value: '10' },
+          ],
+          press: 'Guardar cambios',
+          show: ['Condiciones actualizadas a 30 % / 10 %'],
+        },
+        {
+          id: 'volver',
+          do: 'Vuelve a "Cobrar" (/store/collections).',
+          show: [],
+        },
+        {
+          id: 'jorge',
+          do: 'Selecciona de nuevo a Jorge Benítez para confirmar que sigue en S/ 313.74.',
+          fields: [{ label: 'Cliente a cobrar', value: 'Jorge Benítez' }],
+          show: ['Después: sigue S/ 313.74 con TEA 18.50 % · Mora 3.50 %'],
+        },
+      ],
+      show: ['Corte emitido de Jorge inalterado: S/ 313.74 antes y después'],
+      covers: ['Prueba 6c', 'Verificación a'],
+      minutes: 1.5,
+    },
+    {
+      id: 'extra-bloqueo-linea',
+      section: 'Extra · Control de riesgo',
+      title: 'Bloqueo POS por línea, intereses y mora > 30 d',
+      window: 'tienda',
+      route: '/store/pos',
+      extraOnly: true,
+      optional: true,
+      say:
+        'Para demostrar los controles de riesgo en el punto de venta probamos dos clientes reales. '
+        + 'Primero elegimos a Carlos Ramos, que tiene S/ 800.00 disponibles: al intentar venderle 2 frigobares ELE-003 (S/ 1,080.00), el sistema detecta exceso de línea e inhabilita el registro. '
+        + 'Luego seleccionamos a Jorge Benítez y el POS bloquea la venta desde el inicio por tener más de 30 días de atraso.',
+      terms: ['Línea de crédito y disponible', 'Bloqueo'],
+      actions: [
+        {
+          id: 'abrir',
+          do: 'Abre "Vender" (/store/pos).',
+          show: [],
+        },
+        {
+          id: 'carlos',
+          do: 'Selecciona a Carlos Ramos (disponible S/ 800.00).',
+          fields: [{ label: 'Cliente', value: 'Carlos Ramos' }],
+          show: ['Carlos: disponible S/ 800.00'],
+        },
+        {
+          id: 'exceso',
+          do: 'Agrega ELE-003 (S/ 540.00) y sube la cantidad a 2 (S/ 1,080.00).',
+          fields: [
+            { label: 'Buscar producto', value: 'ELE-003' },
+            { label: 'Cantidad (fila del carrito)', value: '2' },
+          ],
+          show: ['2 x 540 = S/ 1,080.00 > S/ 800.00 · Botón bloqueado'],
+        },
+        {
+          id: 'jorge',
+          do: 'Vacía el carrito y selecciona a Jorge Benítez para mostrar el bloqueo por > 30 días de atraso.',
+          fields: [{ label: 'Cliente', value: 'Jorge Benítez' }],
+          show: ['Jorge: Cliente BLOQUEADO (> 30 días de atraso)'],
+        },
+      ],
+      show: ['Línea insuficiente (Carlos) y Bloqueo automático (Jorge)'],
+      covers: ['Prueba 4', 'Prueba 6c'],
+      minutes: 1.5,
+    },
+    {
+      id: 'extra-sin-conexion',
+      section: 'Extra · Resiliencia',
+      title: 'Modo sin conexión y cálculo local idéntico',
+      window: 'tienda',
+      route: '/store/pos',
+      extraOnly: true,
+      optional: true,
+      mutates: true,
+      say:
+        'Si se corta internet en la bodega, el vendedor no pierde la venta gracias a la cola offline y al motor local 360/30. '
+        + 'Cortamos la red en DevTools, elegimos a Elena Vargas con datos cacheados y guardamos una venta de leche LAC-003 en Pago único en la cola local. '
+        + 'Al restablecer la conexión, la venta se envía sola y el servidor vuelve a validar la línea antes de confirmar el ticket.',
+      terms: ['Modo sin conexión', 'Año comercial 360/30 y redondeo'],
+      actions: [
+        {
+          id: 'abrir',
+          do: 'Abre "Vender" (/store/pos) y activa Network -> Offline en DevTools (F12).',
+          show: ['Banner: Modo sin conexión activo'],
+        },
+        {
+          id: 'cliente',
+          do: 'Selecciona a Elena Vargas desde los datos locales.',
+          fields: [{ label: 'Cliente', value: 'Elena Vargas' }],
+          show: [],
+        },
+        {
+          id: 'encolar',
+          do: 'Agrega LAC-003 en Pago único y pulsa "Guardar compra en cola offline".',
+          fields: [
+            { label: 'Buscar producto', value: 'LAC-003' },
+            { label: 'Modalidad de pago', value: 'Pago unico' },
+          ],
+          press: 'Guardar compra en cola offline',
+          show: ['Cola offline: 1 pendiente'],
+        },
+        {
+          id: 'online',
+          do: 'Restaura Network -> "No throttling" y verifica que se sincronice el ticket.',
+          show: ['Venta sincronizada · Ticket confirmado'],
+        },
+      ],
+      show: ['Cola offline 72 h + Sincronización automática'],
+      covers: ['Modo offline'],
+      minutes: 1.5,
+    },
+  ];
+}
+
+/** Default presenter script anchored to today's Lima operational date. */
+export const DEMO_SCRIPT: readonly DemoStep[] = buildDemoScript();
