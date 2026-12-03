@@ -157,9 +157,13 @@ export function buildDemoAutomation(steps: readonly DemoStep[]): Readonly<Record
   };
 
   const cutoffCycle = (stepId: string, actionId: string): readonly DemoOp[] => [
-    waitFor('cutoffs-cycle-select'),
-    select('cutoffs-cycle-select', isoDate(fieldValue(stepId, actionId, 'Corte')), 'Corte'),
-    waitFor('cutoffs-cycle-select'),
+    {
+      op: 'select',
+      testid: 'cutoffs-cycle-select',
+      value: isoDate(fieldValue(stepId, actionId, 'Corte')),
+      field: 'Corte',
+      matchByDate: true,
+    },
   ];
 
   const cutoffDetail = (clientCode: string): readonly DemoOp[] => {

@@ -260,6 +260,26 @@ describe('SimulatorPageComponent', () => {
   });
 
   describe('GoodPathTests', () => {
+    it('should display the same seven-decimal TEM in the card and the formula', () => {
+      // Arrange
+      opsApiSpy.simulateInstallments.and.returnValue(of({
+        ...zeroGraceSimulation,
+        tem: 0.0304390875,
+        formulaSummary: 'P = 500.00 (sin gracia) · TEM = 3.0439087% · R = 176.91',
+      }));
+      fixture = TestBed.createComponent(SimulatorPageComponent);
+
+      // Act
+      fixture.detectChanges();
+      const view = fixture.nativeElement as HTMLElement;
+      const tem = view.querySelector('[data-testid="simulator-tem"]')?.textContent?.trim();
+      const formula = view.querySelector('[data-testid="simulator-formula-box"]')?.textContent?.trim();
+
+      // Assert
+      expect(tem).toBe('3.0439088 %');
+      expect(formula).toBe('P = 500.00 (sin gracia) · TEM = 3.0439088 % · R = 176.91');
+    });
+
     it('should initialize purchaseDateTime from OperationalClockService and resync on clock syncVersion when untouched', () => {
       // Arrange
       fixture = TestBed.createComponent(SimulatorPageComponent);

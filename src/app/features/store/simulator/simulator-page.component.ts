@@ -447,7 +447,7 @@ const DAYS_1_TO_30 = Array.from({ length: 30 }, (_, index) => index + 1);
                 data-testid="simulator-formula-box"
                 class="credi-card p-4 bg-paper text-xs text-slate leading-relaxed tabular-nums font-medium"
               >
-                {{ res.formulaSummary }}
+                {{ formatFormulaSummary(res) }}
               </div>
 
               <!-- Cronograma Card -->
@@ -1111,6 +1111,14 @@ export class SimulatorPageComponent implements OnInit {
    */
   public formatRate(decimalRate: number, decimals: number): string {
     return formatRatePercent(decimalRate, decimals);
+  }
+
+  /** Formats the formula's TEM from the same value as the calculated TEM card. */
+  public formatFormulaSummary(result: InstallmentSimulationResponse): string {
+    return result.formulaSummary.replace(
+      /\bTEM\s*=\s*[+-]?\d+(?:\.\d+)?\s*%/,
+      `TEM = ${this.formatRate(result.tem, 7)}`,
+    );
   }
 
   /**

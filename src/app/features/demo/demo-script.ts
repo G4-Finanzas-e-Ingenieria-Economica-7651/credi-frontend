@@ -593,11 +593,12 @@ export function buildDemoScript(operationalDate?: string | null): readonly DemoS
       ...demoSlot('11:30', '12:45'),
       guideImage: '/assets/demo/steps/paso-10.png',
       guideCaption: `Recuadro rojo: Exigible hoy S/ 143.19, Por vencer ${d.mariaNextDueShort} S/ 128.61, desglose y botones PDF / WhatsApp.`,
-      say: `En la cuenta de María Mendoza, los ciento cuarenta y tres soles con diecinueve céntimos son lo que puede cobrar la bodega hoy. Los ciento veintiocho con sesenta y uno vencen el ${d.mariaNextDueNatural}. Bajo al desglose para mostrar de dónde sale el total y dónde se exporta el PDF o se comparte por WhatsApp. Después abro el estado de cuenta de Patricia Salazar para ver los importes en dólares.`,
+      say: `En la cuenta de María Mendoza, los ciento cuarenta y tres soles con diecinueve céntimos son lo que puede cobrar la bodega hoy. Los ciento veintiocho con sesenta y uno vencen el ${d.mariaNextDueNatural}. Bajo al desglose y señalo el PDF y WhatsApp. Abro la cuenta de Patricia Salazar. El capital del ticket REC-9072 es de noventa y ocho dólares. La deuda contractual al vencimiento es de noventa y nueve dólares con cuarenta y cinco centavos. La liquidación de hoy depende de los días transcurridos.`,
       terms: ['Exigible hoy', 'Por vencer', 'Deuda total'],
       profCheck: [
         "Deja abierto el desglose de María. Dicta capital S/ 138.03, compensatorio al corte S/ 4.75, compensatorio de atraso S/ 0.34 y mora S/ 0.07.",
         "Total exigible S/ 143.19. Por vencer S/ 128.61.",
+        "Patricia (CLI-006, REC-9072): capital USD 98.00, deuda contractual al vencimiento USD 99.45. La liquidación de hoy depende de los días transcurridos.",
       ],
       actions: [
         {
@@ -617,10 +618,10 @@ export function buildDemoScript(operationalDate?: string | null): readonly DemoS
         },
         {
           show: [
-            "Patricia Salazar · USD"
+            "Patricia Salazar (CLI-006) · REC-9072 · capital USD 98.00 · al vencimiento USD 99.45"
           ],
           id: "patricia",
-          do: "Abre el detalle de cuenta de Patricia Salazar y muestra los importes en USD."
+          do: "Abre el detalle de cuenta de Patricia Salazar y señala el capital y la deuda contractual al vencimiento."
         },
       ],
       show: ['Exigible hoy: S/ 143.19', `Por vencer ${d.mariaNextDueShort}: S/ 128.61`, 'PDF y WhatsApp'],
@@ -1041,15 +1042,17 @@ export function buildDemoScript(operationalDate?: string | null): readonly DemoS
       window: "tienda",
       extraOnly: true,
       optional: true,
-      say: "En el ejercicio del otro grupo el capital era ciento treinta y seis soles. Del trece al veintiséis de noviembre transcurren trece días. El pago del primero de diciembre agrega cinco días de atraso. Con treinta por ciento efectivo anual y quince por ciento de mora anual, el total resulta ciento treinta y ocho soles con siete céntimos.",
+      say: "En la réplica, el capital de ciento treinta y seis soles llega a ciento treinta y siete con veintinueve al corte, con una TEA compensatoria del treinta por ciento. A cinco días de atraso, sobre ese corte impago, la mora es de veintisiete céntimos con TEA del quince por ciento y de veintinueve céntimos con TNA del quince por ciento capitalizada a diario. Los totales son ciento treinta y ocho soles con siete y con nueve céntimos, respectivamente. Los veintiocho céntimos salen al usar la TNA diaria sobre el capital de ciento treinta y seis soles.",
       terms: [
         "Interés compensatorio",
         "Interés moratorio (mora)"
       ],
       profCheck: [
-        "Capital S/ 136.00 · TEA 30% · mora efectiva anual 15%.",
+        "Capital S/ 136.00 · TEA compensatoria 30% · corte impago S/ 137.29.",
         "13/11/2026 a 26/11/2026: 13 días. Del vencimiento al 01/12/2026: 5 días.",
-        "Compensatorio al corte S/ 1.29, compensatorio de atraso S/ 0.51 y mora S/ 0.27. Total S/ 138.07."
+        "Compensatorio al corte S/ 1.29 y compensatorio de atraso S/ 0.51.",
+        "Sobre el corte: mora S/ 0.27 con TEA 15% (total S/ 138.07) o S/ 0.29 con TNA 15% capitalizada a diario (total S/ 138.09).",
+        "Con TNA 15% capitalizada a diario sobre el capital de S/ 136.00, la mora sería S/ 0.28."
       ],
       actions: [
         {

@@ -282,6 +282,46 @@ describe('DemoOpRunner', () => {
       expect(host.events).toEqual(['pick:B']);
     });
 
+    it('should apply an ISO date to the canonical option and verify the replacement select', async () => {
+      // Arrange
+      const requested = '2026-12-01';
+      const canonical = '2026-12-01T23:59:00';
+      const select = q<HTMLSelectElement>('pick');
+      select.replaceChildren(new Option('Corte anterior', '2026-11-28'), new Option('01/12/2026', canonical));
+      const replacement = select.cloneNode(false) as HTMLSelectElement;
+      replacement.add(new Option('01/12/2026 · pago 11/12', canonical));
+      select.addEventListener('change', () => select.replaceWith(replacement));
+
+      // Act
+      await runner.run([{ op: 'select', testid: 'pick', value: requested, matchByDate: true }], notCancelled);
+
+      // Assert
+      expect(host.events).toEqual([`pick:${canonical}`]);
+      expect(q<HTMLSelectElement>('pick')).toBe(replacement);
+      expect(replacement.value).toBe(canonical);
+    });
+
+    for (const fallback of ['', '2026-11-28T23:59:00']) {
+      it(`should fail when the reloaded date select has ${fallback || 'an empty value'}`, async () => {
+        // Arrange
+        const select = q<HTMLSelectElement>('pick');
+        select.replaceChildren(new Option('Corte anterior', '2026-11-28'), new Option('01/12/2026', '2026-12-01'));
+        const replacement = select.cloneNode(false) as HTMLSelectElement;
+        replacement.add(new Option('Corte no solicitado', fallback));
+        select.addEventListener('change', () => select.replaceWith(replacement));
+
+        // Act
+        const failure = await runner.run([
+          { op: 'select', testid: 'pick', value: '2026-12-01', field: 'Corte', matchByDate: true },
+        ], notCancelled).catch((err: unknown) => err);
+
+        // Assert
+        expect(failure).toBeInstanceOf(DemoOpError);
+        expect((failure as DemoOpError).field).toBe('Corte');
+        expect((failure as DemoOpError).message).toContain('01');
+      });
+    }
+
     it('should select by a word in the option label', async () => {
       // Act
       await runner.run([{ op: 'select', testid: 'pick', value: 'cuotas' }], notCancelled);

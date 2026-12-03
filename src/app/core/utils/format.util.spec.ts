@@ -176,6 +176,28 @@ describe('format.util', () => {
   });
 
   describe('NeutralPathTests', () => {
+    it('should round a seventh-decimal tie HALF_UP after percentage scaling', () => {
+      // Arrange
+      const dailyNominal36Tem = 0.0304390875;
+      const dailyNominal24Tem = 0.020194542;
+      const dailyNominal36Tea = 0.43307161;
+      const belowTie = 0.0304390874999999;
+
+      // Act
+      const tem36 = formatRatePercent(dailyNominal36Tem, 7);
+      const tem24 = formatRatePercent(dailyNominal24Tem, 7);
+      const tea36 = formatRatePercent(dailyNominal36Tea, 7);
+      const negativeTie = formatRatePercent(-dailyNominal36Tem, 7);
+      const roundedBelowTie = formatRatePercent(belowTie, 7);
+
+      // Assert
+      expect(tem36).toBe('3.0439088 %');
+      expect(tem24).toBe('2.0194542 %');
+      expect(tea36).toBe('43.3071610 %');
+      expect(negativeTie).toBe('-3.0439088 %');
+      expect(roundedBelowTie).toBe('3.0439087 %');
+    });
+
     it('should return "-" for empty dates and preserve unparseable date strings', () => {
       // Arrange
       const rawDate = '05/11/2026';

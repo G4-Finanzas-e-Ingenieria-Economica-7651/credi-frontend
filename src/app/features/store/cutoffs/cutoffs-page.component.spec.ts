@@ -4,7 +4,7 @@
  */
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
@@ -25,6 +25,7 @@ describe('CutoffsPageComponent', () => {
   let opsApiSpy: jasmine.SpyObj<StoreOperationsApiService>;
   let pdfExportSpy: jasmine.SpyObj<PdfExportService>;
   let httpMock: HttpTestingController;
+  let operationalDate: WritableSignal<string>;
 
   const sampleOverview: CutoffOverview = {
     cycleDateTime: '2026-11-25T23:59:00',
@@ -110,6 +111,7 @@ describe('CutoffsPageComponent', () => {
   };
 
   beforeEach(async () => {
+    operationalDate = signal('2026-11-30');
     opsApiSpy = jasmine.createSpyObj<StoreOperationsApiService>('StoreOperationsApiService', [
       'getCutoffs',
       'generateCutoffs',
@@ -136,7 +138,7 @@ describe('CutoffsPageComponent', () => {
         {
           provide: OperationalClockService,
           useValue: {
-            operationalDate: signal('2026-11-30').asReadonly(),
+            operationalDate: operationalDate.asReadonly(),
             isFixedClock: signal(true).asReadonly(),
           },
         },
@@ -159,6 +161,34 @@ describe('CutoffsPageComponent', () => {
   });
 
   describe('GoodPathTests', () => {
+    it('should resolve a date-only request to the canonical select option for that day', async () => {
+      // Arrange
+      const canonical = '2026-12-01T23:59:00';
+      operationalDate.set('2026-12-03');
+      opsApiSpy.getCutoffs.withArgs('2026-12-01').and.returnValue(of({
+        ...sampleOverview,
+        cycleDateTime: canonical,
+        paymentDueDate: '2026-12-11',
+        availableCycles: ['2026-12-01', ...sampleOverview.availableCycles],
+      }));
+      fixture = TestBed.createComponent(CutoffsPageComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+
+      // Act
+      component.loadCutoffs('2026-12-01');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const select = (fixture.nativeElement as HTMLElement)
+        .querySelector<HTMLSelectElement>('[data-testid="cutoffs-cycle-select"]');
+
+      // Assert
+      expect(component.cycleOptions()).toContain(canonical);
+      expect(component.selectedCycle()).toBe(canonical);
+      expect(select?.value).toBe(canonical);
+      expect(select?.selectedOptions[0]?.textContent?.trim()).toBe('01/12/2026 · pago 11/12');
+    });
+
     it('should load overview and first detail, label button with selected cycle, and send { cycleDate } on generate', () => {
       // Arrange
       fixture = TestBed.createComponent(CutoffsPageComponent);
@@ -442,12 +472,14 @@ describe('CutoffsPageComponent', () => {
 
       // Act
       fixture.detectChanges();
+      component.loadCutoffs('2028-03-25');
 
       // Assert
       expect(component.cycleOptions()).toEqual([
         '2026-11-25T23:59:00',
         '2026-10-25T23:59:00',
       ]);
+      expect(component.selectedCycle()).toBe('2026-11-25T23:59:00');
     });
 
     it('should deduplicate cycleOptions by calendar date preferring cycleDateTime timestamp', () => {

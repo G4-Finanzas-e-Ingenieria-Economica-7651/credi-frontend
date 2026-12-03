@@ -1,6 +1,6 @@
 import { InjectionToken } from '@angular/core';
 import { Router } from '@angular/router';
-import { DemoFillOp, DemoOp } from './demo-protocol';
+import { DemoFillOp, DemoOp, DemoSelectOp } from './demo-protocol';
 
 /** Timings of the autofill; shortened in tests. */
 export interface DemoTiming {
@@ -65,13 +65,21 @@ export function normalizeDemoText(text: string): string {
  * @param select Native select element.
  * @param wanted Option value or words from the option label.
  * @param field Console label to report if the match is ambiguous.
+ * @param matchByDate Whether to match an ISO date against the calendar day of the option value.
  * @returns Matching option, or null.
  */
 export function matchSelectOption(
   select: HTMLSelectElement,
   wanted: string,
   field?: string,
+  matchByDate = false,
 ): HTMLOptionElement | null {
+  if (matchByDate) {
+    const options = Array.from(select.options);
+    return options.find(({ value }) => value === wanted)
+      ?? options.find(({ value }) => value.slice(0, 10) === wanted)
+      ?? null;
+  }
   const options = Array.from(select.options, (option) => ({
     option,
     value: normalizeDemoText(option.value),
@@ -143,7 +151,7 @@ export class DemoOpRunner {
       case 'fill':
         return this.fill(op, isCancelled);
       case 'select':
-        return this.select(op.testid, op.value, op.optional === true, op.field, isCancelled);
+        return this.select(op, isCancelled);
       case 'check':
         return this.check(op.testid, op.checked, op.field, isCancelled);
       case 'click':
@@ -236,25 +244,20 @@ export class DemoOpRunner {
     return (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.value === value;
   }
 
-  private async select(
-    testid: string,
-    wanted: string,
-    optional: boolean,
-    field: string | undefined,
-    isCancelled: () => boolean,
-  ): Promise<void> {
+  private async select(op: DemoSelectOp, isCancelled: () => boolean): Promise<void> {
+    const { testid, value: wanted, optional, field, matchByDate } = op;
     const el = await this.waitForElement(testid, { enabled: true, field }, isCancelled);
     if (!(el instanceof HTMLSelectElement)) {
       throw new DemoOpError(`«${testid}» no es una lista desplegable`, field);
     }
     const deadline = Date.now() + this.timing.timeoutMs;
-    let option = matchSelectOption(el, wanted, field);
+    let option = matchSelectOption(el, wanted, field, matchByDate);
     while (!option && !optional && Date.now() < deadline) {
       await this.sleep(this.timing.pollMs);
       if (isCancelled()) {
         throw new DemoRunCancelledError();
       }
-      option = matchSelectOption(el, wanted, field);
+      option = matchSelectOption(el, wanted, field, matchByDate);
     }
     if (!option) {
       if (optional) {
@@ -268,7 +271,25 @@ export class DemoOpRunner {
       this.dispatch(el, 'input');
       this.dispatch(el, 'change');
     }
-    this.flash(el);
+    const selected = matchByDate ? await this.waitForSelectedDate(op, isCancelled) : el;
+    this.flash(selected);
+  }
+
+  private async waitForSelectedDate(op: DemoSelectOp, isCancelled: () => boolean): Promise<HTMLSelectElement> {
+    const { testid, value, field } = op;
+    const deadline = Date.now() + this.timing.timeoutMs;
+    do {
+      // Changing the cutoff may replace the select while the overview reloads.
+      await this.sleep(this.timing.pollMs);
+      if (isCancelled()) {
+        throw new DemoRunCancelledError();
+      }
+      const current = this.findElement(testid);
+      if (current instanceof HTMLSelectElement && current.value && current.value.slice(0, 10) === value) {
+        return current;
+      }
+    } while (Date.now() < deadline);
+    throw new DemoOpError(`No quedó seleccionado el corte «${value}»`, field);
   }
 
   private async check(

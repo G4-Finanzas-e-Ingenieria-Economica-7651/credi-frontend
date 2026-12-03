@@ -58,6 +58,8 @@ export interface DemoSelectOp extends DemoElementOp {
   readonly op: 'select';
   /** Exact value or label, value prefix, or a set of words from the option label. */
   readonly value: string;
+  /** For an ISO date, match option values by calendar day and verify after rendering. */
+  readonly matchByDate?: boolean;
   /** When true, a missing option is not an error (the op is skipped). */
   readonly optional?: boolean;
 }

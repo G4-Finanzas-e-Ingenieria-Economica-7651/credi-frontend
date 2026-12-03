@@ -442,14 +442,7 @@ export class CutoffsPageComponent implements OnInit {
     this.opsApi.getCutoffs(cycle).subscribe({
       next: (data) => {
         this.overview.set(data);
-        const nonFutureOptions = this.cycleOptions();
-        const preferredCycle =
-          cycle ||
-          (data.cycleDateTime && nonFutureOptions.includes(data.cycleDateTime)
-            ? data.cycleDateTime
-            : nonFutureOptions[0]) ||
-          '';
-        this.selectedCycle.set(preferredCycle);
+        this.selectedCycle.set(this.resolveCycleSelection(cycle, data.cycleDateTime));
         this.overviewState.set('ready');
 
         const firstWithId = data.clients.find((c) => Boolean(c.cutoffId));
@@ -476,10 +469,29 @@ export class CutoffsPageComponent implements OnInit {
    * @param cycle Selected cycle ISO string.
    */
   public onCycleChange(cycle: string): void {
+    if (!this.cycleOptions().includes(cycle)) {
+      return;
+    }
     this.selectedCycle.set(cycle);
     this.generateFeedback.set(null);
     this.generateError.set(null);
     this.loadCutoffs(cycle);
+  }
+
+  /** Resolves an API cycle or date to a value currently rendered by the selector. */
+  private resolveCycleSelection(preferred?: string, fallback?: string): string {
+    const options = this.cycleOptions();
+    for (const cycle of [preferred, fallback]) {
+      if (!cycle) {
+        continue;
+      }
+      const match = options.find((option) => option === cycle)
+        ?? options.find((option) => option.slice(0, 10) === cycle.slice(0, 10));
+      if (match) {
+        return match;
+      }
+    }
+    return options[0] ?? '';
   }
 
   /**
@@ -513,7 +525,7 @@ export class CutoffsPageComponent implements OnInit {
       next: (data) => {
         this.generating.set(false);
         this.overview.set(data);
-        const resolvedCycle = data.cycleDateTime || this.selectedCycle();
+        const resolvedCycle = this.resolveCycleSelection(data.cycleDateTime, rawCycle);
         this.selectedCycle.set(resolvedCycle);
         this.generateFeedback.set(
           resolvedCycle

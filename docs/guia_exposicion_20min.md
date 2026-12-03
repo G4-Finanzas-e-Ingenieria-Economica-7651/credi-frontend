@@ -29,6 +29,7 @@ Lee el **Guion hablado** como apoyo. Antes de cada cálculo, consulta la tarjeta
 - **Elena, gracia total.** Deja a la vista las tres filas. Dicta S/ 180.00, TNA 24% diaria y los días de gracia, P prima, TEM, cuotas, saldo y TCEA que calcula Credi ese día. El 2 y el 3 de diciembre de 2026, la referencia da 25 días, P prima S/ 183.02, TEM 2.0194542%, tres cuotas de S/ 63.49, saldo S/ 0.00 y TCEA 26.7691901%. Lee esa TCEA como “veintiséis punto siete seis nueve uno nueve cero uno por ciento”.
 - **Luis, corte.** La fecha del pago es diez días después de la fecha de corte. El 02/12/2026 corresponde **28/11/2026 · pago 08/12/2026**. El 03/12/2026 corresponde **01/12/2026 · pago 11/12/2026**.
 - **María, cuenta y cobro.** S/ 138.03 de capital, S/ 4.75 de compensatorio del corte, S/ 0.34 de compensatorio del atraso y S/ 0.07 de mora. Al cobrar íntegramente según el caso del art. 1221, señala el orden de imputación del art. 1257: mora S/ 0.07, compensatorio total S/ 5.09 y capital S/ 138.03. Durante el atraso se calculan en paralelo el compensatorio y la mora.
+- **Patricia, cuenta en dólares.** USD 98.00 es el capital del ticket REC-9072 (CLI-006). La deuda contractual al vencimiento es de USD 99.45. La liquidación de hoy depende de los días transcurridos.
 - **Liquidación de Elena.** Dicta nueve días transcurridos y el total y ahorro que aparecen ese día. La referencia del 2 y 3 de diciembre de 2026 es S/ 241.44 por liquidar hoy frente a S/ 245.50 al vencimiento. La diferencia es S/ 4.06. Si cambia el importe del día, usa el voucher de referencia para señalar el número de operación.
 - **Carlos, prepago.** Lee cero días, cero soles de interés y S/ 240.00 por liquidar. Señala que es el ticket de la compra del paso 8.
 
@@ -36,7 +37,7 @@ Lee el **Guion hablado** como apoyo. Antes de cada cálculo, consulta la tarjeta
 
 1. Consulta S/ 313.74 de Jorge. Cambia sus condiciones futuras de 18.50% y 3.50% a 30% y 10%. Vuelve a Cobrar y comprueba que su deuda histórica permanece en S/ 313.74.
 2. Carga Vender con conexión, desconéctate y encola una compra. Al reconectar, muestra la confirmación de sincronización. El servidor admite compras offline de hasta 72 horas de antigüedad.
-3. En la réplica del otro grupo, usa capital S/ 136.00, TEA 30% y mora efectiva anual 15%. Del 13 al 26 de noviembre hay 13 días. Del 26 de noviembre al 1 de diciembre hay cinco días de atraso. La prueba `verifiesSenmacheOtherGroupCase136SolesTea30Mora15` verifica S/ 137.29 al corte, S/ 138.07 al pago y la imputación de S/ 0.27 de mora, S/ 1.80 de compensatorio y S/ 136.00 de capital.
+3. En la réplica del otro grupo, el capital de S/ 136.00 llega a S/ 137.29 al corte con TEA compensatoria 30% tras 13 días, del 13 al 26 de noviembre. A cinco días de atraso, sobre el corte impago de S/ 137.29, la mora es S/ 0.27 con TEA 15% (total S/ 138.07) o S/ 0.29 con TNA 15% capitalizada a diario (total S/ 138.09). Los S/ 0.28 resultan de aplicar la TNA diaria sobre el capital de S/ 136.00. La prueba `verifiesSenmacheOtherGroupCase136SolesTea30Mora15` verifica la variante de TEA y la imputación de S/ 0.27 de mora, S/ 1.80 de compensatorio y S/ 136.00 de capital.
 
 ## Capturas
 

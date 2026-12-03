@@ -53,7 +53,15 @@ export function formatRatePercent(
   const safe = decimalRate !== null && decimalRate !== undefined && Number.isFinite(decimalRate)
     ? decimalRate
     : 0;
-  return `${(safe * 100).toFixed(decimals)} %`;
+  // Percent formatting scales the decimal fraction and rounds it once using HALF_UP.
+  const fractionDigits = Math.trunc(decimals) || 0;
+  const percent = (safe || 0).toLocaleString('en-US', {
+    style: 'percent',
+    useGrouping: false,
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  });
+  return percent.replace(/%$/, ' %');
 }
 
 /**
