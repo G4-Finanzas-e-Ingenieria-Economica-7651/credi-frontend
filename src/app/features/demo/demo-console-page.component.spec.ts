@@ -752,14 +752,13 @@ describe('DemoConsolePageComponent', () => {
     });
 
     it('should point the manual payment refresh at María instead of the store tab', () => {
-      const storedStep = DEMO_SCRIPT.findIndex((step) => step.id === 'paso-09');
+      const storedStep = DEMO_SCRIPT.findIndex((step) => step.id === 'paso-12');
       const storedAction = DEMO_SCRIPT[storedStep].actions.findIndex((action) => action.id === 'portal');
       setup({ steps: DEMO_SCRIPT, storedStep, storedAction });
 
       receive({ type: 'demo-presence', tabId: 'store', visible: true, state: 'tienda', path: '/store/collections' });
       expect(text('demo-step-window')).toBe('María');
       expect(text('demo-visible-tab')).toBe('Pestaña visible: Tienda · cambia a María');
-      expect(text('demo-autofill-status')).toBe('✎ Acción manual');
       expect(channel.sent('demo-run')).toEqual([]);
 
       receive({ type: 'demo-presence', tabId: 'store', visible: false, state: 'tienda', path: '/store/collections' });
@@ -1098,7 +1097,7 @@ describe('DemoConsolePageComponent', () => {
 
     it('should show the installment figures and receipt only on their corresponding actions', () => {
       // Arrange
-      const purchase = DEMO_SCRIPT.find((step) => step.id === 'paso-05')!;
+      const purchase = DEMO_SCRIPT.find((step) => step.id === 'paso-07')!;
       setup({ steps: [STEPS[0], purchase], storedStep: 1, storedAction: 0 });
 
       // Assert
@@ -1108,7 +1107,7 @@ describe('DemoConsolePageComponent', () => {
       click(`demo-action-${purchase.actions.findIndex((action) => action.id === 'auditoria')}`);
 
       // Assert
-      expect(text('demo-show')).toContain('3 cuotas iguales (Método francés)');
+      expect(text('demo-show')).toContain('3 cuotas del cronograma (Método francés)');
       expect(text('demo-show')).not.toContain('REC-9106');
 
       // Act
@@ -1130,13 +1129,13 @@ describe('DemoConsolePageComponent', () => {
       expect(item?.open).toBeFalse();
     });
 
-    it('should render a step without optional fields', () => {
+    it('should show the action route and omit absent optional fields', () => {
       // Arrange / Act
       setup({ storedStep: 2 });
 
       // Assert
       expect(text('demo-step-title')).toBe('Cobrar una cuota');
-      expect(q('demo-step-route')).toBeNull();
+      expect(text('demo-step-route')).toBe('/store/collections');
       expect(q('demo-step-login')).toBeNull();
       expect(q('demo-if-asked')).toBeNull();
       expect(q('demo-covers')).toBeNull();
@@ -1262,7 +1261,7 @@ describe('DemoConsolePageComponent', () => {
       expect(text('demo-server-pill')).toBe('Servidor listo');
     });
 
-    it('should show the elapsed timer with 10:00 pacing and reset it on click', () => {
+    it('should show the elapsed timer with 20:00 pacing and reset it on click', () => {
       // Arrange
       setup();
 
@@ -1270,23 +1269,59 @@ describe('DemoConsolePageComponent', () => {
       click('demo-timer');
 
       // Assert
-      expect(text('demo-timer')).toBe('00:00 / 10:00');
+      expect(text('demo-timer')).toBe('00:00 / 20:00');
       expect(q('demo-timer')?.className).toContain('bg-emerald-soft');
+      expect(text('demo-timer-pace')).toBe('En ritmo');
     });
 
-    it('should switch cleanly between the 3 header tabs: Expo 10 min, Extra / Preguntas, and Glosario', () => {
+    it('should show the distinct pacing labels at their exact thresholds', () => {
+      jasmine.clock().install();
+      try {
+        const start = 1000;
+        const now = spyOn(Date, 'now').and.returnValue(start);
+        setup({ storedStep: 1 });
+        for (const [seconds, label] of [[1019, 'En ritmo'], [1020, 'Recta final'], [1169, 'Recta final'], [1170, 'Cierre']] as const) {
+          now.and.returnValue(start + seconds * 1000);
+          jasmine.clock().tick(1000);
+          fixture.detectChanges();
+          expect(text('demo-timer-pace')).withContext(String(seconds)).toBe(label);
+        }
+      } finally {
+        jasmine.clock().uninstall();
+      }
+    });
+
+    it('should close the step dialog with Escape and return focus to its trigger', () => {
+      setup();
+      const trigger = q<HTMLButtonElement>('demo-list-btn');
+      trigger?.focus();
+      click('demo-list-btn');
+      expect(q<HTMLDialogElement>('demo-list-backdrop')?.open).toBeTrue();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      expect(q<HTMLDialogElement>('demo-list-backdrop')?.open).toBeFalse();
+      expect(document.activeElement).toBe(trigger ?? null);
+    });
+
+    it('should show the professor card for the installment purchase', () => {
+      setup({ steps: DEMO_SCRIPT, storedStep: 7 });
+      expect(text('demo-prof-check')).toContain('Datos para la calculadora del profesor');
+      expect(text('demo-prof-check')).toContain('26.7691901%');
+    });
+
+    it('should switch cleanly between the 3 header tabs: Expo 20 min, Extra / Preguntas, and Glosario', () => {
       // Arrange
       setup({ steps: DEMO_SCRIPT });
-      expect(text('demo-track-main')).toBe('Expo 10 min');
+      expect(text('demo-track-main')).toBe('Expo 20 min');
       expect(text('demo-track-extra')).toBe('Extra / Preguntas');
       expect(text('demo-tab-glossary')).toBe('Glosario');
-      expect(text('demo-step-counter')).toBe('Paso 0 de 12');
+      expect(text('demo-step-counter')).toBe('Paso 0 de 16');
       expect(q('demo-glossary')).toBeNull();
 
       // Act: switch to Extra / Preguntas
       click('demo-track-extra');
-      expect(text('demo-step-counter')).toBe('Extra 1 de 4');
-      expect(text('demo-step-title')).toContain('Validaciones');
+      expect(text('demo-step-counter')).toBe('Extra 1 de 3');
+      expect(text('demo-step-title')).toContain('Jorge');
       expect(q('demo-glossary')).toBeNull();
 
       // Act: switch to Glosario
@@ -1294,33 +1329,32 @@ describe('DemoConsolePageComponent', () => {
       expect(q('demo-glossary')).not.toBeNull();
       expect(q('demo-step-card')).toBeNull();
 
-      // Act: switch back to Expo 10 min
+      // Act: switch back to Expo 20 min
       click('demo-track-main');
-      expect(text('demo-step-counter')).toBe('Paso 0 de 12');
+      expect(text('demo-step-counter')).toBe('Paso 0 de 16');
       expect(q('demo-glossary')).toBeNull();
     });
 
     it('should rebase dates dynamically from operationalDate in /api/health', () => {
       // Arrange: server reports operationalDate 2027-01-15
-      const paso06Index = DEMO_SCRIPT.findIndex((s) => s.id === 'paso-06');
+      const paso09Index = DEMO_SCRIPT.findIndex((s) => s.id === 'paso-09');
       setup({
         steps: DEMO_SCRIPT,
-        storedStep: paso06Index,
+        storedStep: paso09Index,
         storedAction: 1,
         healthOperationalDate: '2027-01-15',
       });
 
-      // Assert: Luis cutoff is today - 2 days (13/01/2027) paying +10 days (25 de enero)
+      // Assert: Luis's cutoff and payment differ by exactly ten days.
       expect(text('demo-system-date')).toBe('15/01/2027');
       expect(text('demo-field-0')).toContain('13/01/2027');
       expect(text('demo-say')).toContain('13 de enero');
-      expect(text('demo-say')).toContain('25 de enero');
-      expect(text('demo-say')).toContain('30 de diciembre');
+      expect(text('demo-say')).toContain('23 de enero');
     });
 
     it('should render uncropped guide screenshot, zoom modal, prepared voucher modal and drawer', () => {
       // Arrange
-      const paso09Index = DEMO_SCRIPT.findIndex((s) => s.id === 'paso-09');
+      const paso09Index = DEMO_SCRIPT.findIndex((s) => s.id === 'paso-12');
       setup({ steps: DEMO_SCRIPT, storedStep: paso09Index, storedAction: 0 });
       const writeText = spyOn(navigator.clipboard, 'writeText').and.returnValue(Promise.resolve());
 
@@ -1328,12 +1362,12 @@ describe('DemoConsolePageComponent', () => {
       expect(q('demo-guide-card')).not.toBeNull();
       const thumbClass = q('demo-guide-thumb')?.className ?? '';
       expect(thumbClass).toContain('object-contain');
-      expect(thumbClass).toContain('max-h-[58vh]');
+      expect(thumbClass).not.toContain('max-h-[58vh]');
       expect(thumbClass).not.toContain('max-h-40');
       expect(thumbClass).not.toContain('object-cover');
       expect(el().querySelector('.lg\\:grid-cols-\\[1\\.25fr_1fr\\]')).not.toBeNull();
       expect(text('demo-guide-caption')).toContain('OP-778219');
-      expect(text('demo-step-time-range')).toBe('06:20 - 07:30');
+      expect(text('demo-step-time-range')).toBe('14:00 - 15:30');
       expect(q('demo-say')?.className).toContain('whitespace-pre-line');
 
       // Act: zoom guide modal

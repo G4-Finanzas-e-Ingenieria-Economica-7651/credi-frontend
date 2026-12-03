@@ -32,7 +32,7 @@ const fill = (testid: string, value: string, field?: string, blur = false): Demo
   field,
   blur,
 });
-const select = (testid: string, value: string, field: string): DemoOp => ({
+const select = (testid: string, value: string, field?: string): DemoOp => ({
   op: 'select',
   testid,
   value,
@@ -167,12 +167,13 @@ export function buildDemoAutomation(steps: readonly DemoStep[]): Readonly<Record
     return [waitFor(row), click(row), waitFor('cutoff-detail-card'), scrollTo('cutoff-detail-card')];
   };
 
-  return {
-    // Paso 01: Login Tienda
-    'paso-01.abrir': open('/login', 'login-profile-store'),
-    'paso-01.credenciales': loginOps('paso-01', 'credenciales', 'login-profile-store'),
+  const patriciaId = '33333333-3333-4333-8333-000000000006';
 
-    // Paso 02: Cartera y Exigible hoy
+  return {
+    'paso-01.abrir': open('/login', 'login-profile-store'),
+    'paso-01.afiliacion': open('/afiliar-tienda', 'affiliation-ruc-input'),
+    'paso-01.credenciales': [navigate('/login'), ...loginOps('paso-01', 'credenciales', 'login-profile-store')],
+
     'paso-02.abrir': open('/store/clients', 'client-card-CLI-001'),
     'paso-02.con-atraso': [
       waitFor('clients-filter-CON_ATRASO'),
@@ -180,152 +181,187 @@ export function buildDemoAutomation(steps: readonly DemoStep[]): Readonly<Record
       waitFor('client-card-CLI-001'),
     ],
 
-    // Paso 03: Elena tasa nominal y tope BCRP
-    'paso-03.abrir': open('/store/clients/33333333-3333-4333-8333-000000000004/edit', 'client-comp-type-select'),
-    'paso-03.tasas': [waitFor('client-rates-section'), scrollTo('client-rates-section')],
-
-    // Paso 04: Catálogo con doble precio y fotos
-    'paso-04.abrir': open('/store/catalog', 'catalog-search-input'),
-    'paso-04.can-001': [
-      waitFor('catalog-search-input'),
-      fill('catalog-search-input', fieldValue('paso-04', 'can-001', 'Buscar'), 'Buscar'),
+    'paso-03.abrir': open('/store/clients/new', 'client-doc-number-input'),
+    'paso-03.datos': [
+      waitFor('client-doc-number-input'),
+      ...[
+        ['doc-number', 'DNI / CE'],
+        ['first-name', 'Nombres'],
+        ['last-name', 'Apellidos'],
+        ['phone', 'Teléfono'],
+        ['username', 'Usuario'],
+      ].map(([control, label]) =>
+        fill('client-' + control + '-input', fieldValue('paso-03', 'datos', label), label, true),
+      ),
+    ],
+    'paso-03.tope-compensatorio': clientRate('comp', 'paso-03', 'tope-compensatorio', 'Tasa compensatoria'),
+    'paso-03.tope-moratorio': clientRate('mora', 'paso-03', 'tope-moratorio', 'Tasa moratoria'),
+    'paso-03.guardar': [
+      ...clientRate('comp', 'paso-03', 'guardar', 'Tasa compensatoria'),
+      ...clientRate('mora', 'paso-03', 'guardar', 'Tasa moratoria'),
     ],
 
-    // Paso 05: Venta en 3 cuotas con gracia total
-    'paso-05.abrir': open('/store/pos', 'pos-client-select'),
-    'paso-05.cliente': posClient('paso-05', 'cliente'),
-    'paso-05.producto': [
-      ...posProduct('paso-05', 'producto'),
+    'paso-04.abrir': open('/store/clients/33333333-3333-4333-8333-000000000004/edit', 'client-comp-type-select'),
+    'paso-04.tasas': [waitFor('client-rates-section'), scrollTo('client-rates-section')],
+
+    'paso-04.patricia': open('/store/clients/' + patriciaId + '/edit', 'client-rates-section'),
+
+    'paso-05.abrir': open('/store/catalog', 'catalog-search-input'),
+    'paso-05.ele-002': [
+      waitFor('catalog-search-input'),
+      fill('catalog-search-input', fieldValue('paso-05', 'ele-002', 'Buscar'), 'Buscar'),
+    ],
+
+    'paso-05.proveedor': [
+      waitFor('catalog-edit-btn-ELE-002'),
+      click('catalog-edit-btn-ELE-002', undefined, 'catalog-cancel-edit-btn'),
+      waitFor('catalog-provider-input'),
+      fill('catalog-brand-input', fieldValue('paso-05', 'proveedor', 'Marca'), 'Marca'),
+      fill('catalog-provider-input', fieldValue('paso-05', 'proveedor', 'Proveedor'), 'Proveedor'),
+    ],
+
+    'paso-06.abrir': open('/store/pos', 'pos-client-select'),
+    'paso-06.agotado': [
+      fill('pos-product-search-input', fieldValue('paso-06', 'agotado', 'Buscar producto'), 'Buscar producto'),
+      waitFor('pos-product-agotado-badge-BEB-003'),
+    ],
+    'paso-06.exceso': [
+      ...posClient('paso-06', 'exceso'),
+      ...posProduct('paso-06', 'exceso'),
+      fill('pos-cart-qty-input-ELE-003', fieldValue('paso-06', 'exceso', 'Cantidad (fila del carrito)'), 'Cantidad (fila del carrito)', true),
+      waitFor('pos-validation-rejected'),
+    ],
+    'paso-06.jorge': [
+      ...posClient('paso-06', 'jorge'),
+      waitFor('pos-client-blocked-alert'),
+    ],
+
+    'paso-07.abrir': open('/store/pos', 'pos-client-select'),
+    'paso-07.cliente': posClient('paso-07', 'cliente'),
+    'paso-07.producto': [
+      ...posProduct('paso-07', 'producto'),
       waitFor('pos-modality-installments'),
       click('pos-modality-installments', 'Modalidad de pago'),
       waitFor('pos-installments-select'),
       select(
         'pos-installments-select',
-        `${fieldValue('paso-05', 'producto', 'Numero de cuotas')} cuotas`,
+        `${fieldValue('paso-07', 'producto', 'Numero de cuotas')} cuotas`,
         'Numero de cuotas',
       ),
       waitFor('pos-grace-toggle'),
       check(
         'pos-grace-toggle',
-        fieldValue('paso-05', 'producto', 'Aplicar periodo de gracia hasta pago del ciclo') === 'Sí',
+        fieldValue('paso-07', 'producto', 'Aplicar periodo de gracia hasta pago del ciclo') === 'Sí',
         'Aplicar periodo de gracia hasta pago del ciclo',
       ),
       waitFor('pos-installment-audit-summary'),
     ],
-    'paso-05.auditoria': [
+    'paso-07.auditoria': [
       waitFor('pos-audit-schedule-toggle'),
       click('pos-audit-schedule-toggle', undefined, 'pos-audit-schedule-table'),
       waitFor('pos-audit-schedule-table'),
       scrollTo('pos-audit-schedule-table'),
     ],
-    'paso-05.registrar': [waitFor('pos-purchase-success'), scrollTo('pos-purchase-success')],
+    'paso-07.registrar': [waitFor('pos-purchase-success'), scrollTo('pos-purchase-success')],
 
-    // Paso 06: Listas al corte en vivo
-    'paso-06.abrir': open('/store/cutoffs', 'cutoffs-cycle-select'),
-    'paso-06.ciclo-luis': cutoffCycle('paso-06', 'ciclo-luis'),
-    'paso-06.ciclo-maria': [...cutoffCycle('paso-06', 'ciclo-maria'), ...cutoffDetail('CLI-001')],
+    'paso-08.abrir': open('/store/pos', 'pos-client-select'),
+    'paso-08.cliente': posClient('paso-08', 'cliente'),
+    'paso-08.producto': [
+      ...posProduct('paso-08', 'producto'),
+      click('pos-modality-single', undefined, 'pos-single-payment-audit'),
+      waitFor('pos-single-payment-audit'),
+    ],
 
-    // Paso 07: Estado de cuenta de María
-    'paso-07.abrir': open('/store/accounts', 'account-client-select'),
-    'paso-07.maria': [
+    'paso-09.abrir': open('/store/cutoffs', 'cutoffs-cycle-select'),
+    'paso-09.ciclo-luis': cutoffCycle('paso-09', 'ciclo-luis'),
+    'paso-09.ciclo-maria': [...cutoffCycle('paso-09', 'ciclo-maria'), ...cutoffDetail('CLI-001')],
+
+    'paso-10.abrir': open('/store/accounts', 'account-client-select'),
+    'paso-10.maria': [
       waitFor('account-client-select'),
       select(
         'account-client-select',
-        fieldValue('paso-07', 'maria', 'Cliente consultado'),
+        fieldValue('paso-10', 'maria', 'Cliente consultado'),
         'Cliente consultado',
       ),
       waitFor('account-total-due'),
     ],
 
-    // Paso 08: Portal de María
-    'paso-08.pestana': open('/login', 'login-profile-client'),
-    'paso-08.credenciales': loginOps('paso-08', 'credenciales', 'login-profile-client'),
+    'paso-10.patricia': open('/store/accounts/' + patriciaId, 'account-client-select'),
 
-    // Paso 09: Cobrar a María por Yape
-    'paso-09.abrir': open('/store/collections', 'collections-search-input'),
-    'paso-09.maria': collectionsClient(
+    'paso-11.pestana': open('/login', 'login-profile-client'),
+    'paso-11.credenciales': loginOps('paso-11', 'credenciales', 'login-profile-client'),
+
+    'paso-11.compras': open('/client/purchases', 'client-purchases-list'),
+    'paso-11.pagos': [navigate('/client/payments')],
+
+    'paso-12.abrir': open('/store/collections', 'collections-search-input'),
+    'paso-12.maria': collectionsClient(
       '72819043',
-      fieldValue('paso-09', 'maria', 'Cliente a cobrar'),
+      fieldValue('paso-12', 'maria', 'Cliente a cobrar'),
       'collections-imputation-card',
     ),
-    'paso-09.yape': [
+    'paso-12.yape': [
       waitFor('collections-method-YAPE_PLIN'),
       click('collections-method-YAPE_PLIN', 'Medio de pago'),
       waitFor('collections-operation-input'),
       fill(
         'collections-operation-input',
-        fieldValue('paso-09', 'yape', 'N.º de operación'),
+        fieldValue('paso-12', 'yape', 'N.º de operación'),
         'N.º de operación',
       ),
     ],
 
-    // Paso 10: Pago anticipado de Elena (Plin)
-    'paso-10.elena': [
+    'paso-12.portal': open('/client/account', 'client-total-due'),
+    'paso-12.recibo': open('/client/payments', 'client-payments-list'),
+
+    'paso-13.elena': [
       ...collectionsClient(
         '46829105',
-        fieldValue('paso-10', 'elena', 'Cliente a cobrar'),
+        fieldValue('paso-13', 'elena', 'Cliente a cobrar'),
         'collections-early-settlement-section',
       ),
       scrollTo('collections-early-settlement-section'),
     ],
-    'paso-10.liquidar': [
+    'paso-13.liquidar': [
       waitFor('collections-early-method-YAPE_PLIN'),
       click('collections-early-method-YAPE_PLIN', 'Medio de pago'),
       waitFor('collections-early-operation-input'),
       fill(
         'collections-early-operation-input',
-        fieldValue('paso-10', 'liquidar', 'N.º de operación'),
+        fieldValue('paso-13', 'liquidar', 'N.º de operación'),
         'N.º de operación',
       ),
     ],
 
-    // Paso 11: Simulador financiero exacto
-    'paso-11.abrir': open('/store/simulator', 'simulator-client-select'),
-    'paso-11.calcular': [
-      ...simulatorRate('paso-11', 'calcular'),
+    'paso-13.carlos': collectionsClient('41526374', fieldValue('paso-13', 'carlos', 'Cliente a cobrar'), 'collections-early-settlement-section'),
+
+    'paso-14.abrir': open('/store/simulator', 'simulator-client-select'),
+    'paso-14.calcular': [
+      select('simulator-client-select', 'CUSTOM'),
+      ...simulatorRate('paso-14', 'calcular'),
       waitFor('simulator-amount-input'),
-      fill('simulator-amount-input', fieldValue('paso-11', 'calcular', 'Monto'), 'Monto'),
+      fill('simulator-amount-input', fieldValue('paso-14', 'calcular', 'Monto'), 'Monto'),
       waitFor('simulator-installments-select'),
-      select('simulator-installments-select', fieldValue('paso-11', 'calcular', 'Cuotas'), 'Cuotas'),
+      select('simulator-installments-select', fieldValue('paso-14', 'calcular', 'Cuotas'), 'Cuotas'),
       waitFor('simulator-grace-toggle'),
       check(
         'simulator-grace-toggle',
-        fieldValue('paso-11', 'calcular', 'Aplicar dias de gracia del ciclo') === 'Sí',
+        fieldValue('paso-14', 'calcular', 'Aplicar dias de gracia del ciclo') === 'Sí',
         'Aplicar dias de gracia del ciclo',
       ),
       waitFor('simulator-schedule-list'),
     ],
 
-    // Paso 12: Panel Admin (Topes BCRP y Auditoría)
-    'paso-12.login': loginOps('paso-12', 'login', 'login-profile-admin'),
-    'paso-12.topes': open('/admin/rate-caps', 'rate-caps-list'),
-    'paso-12.auditoria': open('/admin/audit', 'audit-filter-btn'),
+    'paso-15.pestana': open('/login', 'login-profile-admin'),
+    'paso-15.login': loginOps('paso-15', 'login', 'login-profile-admin'),
+    'paso-15.topes': open('/admin/rate-caps', 'rate-caps-list'),
+    'paso-15.bodegas': open('/admin/stores', 'stores-list'),
+    'paso-15.usuarios': open('/admin/users', 'users-search-input'),
+    'paso-16.auditoria': open('/admin/audit', 'audit-filter-btn'),
+    'paso-16.clave': open('/cambiar-clave', 'force-current-password-input'),
 
-    // Extra 1: Validaciones y topes BCRP
-    'extra-validaciones-bcrp.abrir': open('/store/clients/new', 'client-doc-number-input'),
-    'extra-validaciones-bcrp.dni': [
-      waitFor('client-doc-number-input'),
-      fill(
-        'client-doc-number-input',
-        fieldValue('extra-validaciones-bcrp', 'dni', 'DNI / CE'),
-        'DNI / CE',
-        true,
-      ),
-    ],
-    'extra-validaciones-bcrp.tope-compensatorio': clientRate(
-      'comp',
-      'extra-validaciones-bcrp',
-      'tope-compensatorio',
-      'Tasa compensatoria',
-    ),
-    'extra-validaciones-bcrp.tope-moratorio': clientRate(
-      'mora',
-      'extra-validaciones-bcrp',
-      'tope-moratorio',
-      'Tasa moratoria',
-    ),
-
-    // Extra 2: Jorge tasas pactadas históricas
+    // Extra 1: Jorge tasas pactadas históricas
     'extra-jorge-tasas.abrir': open('/store/collections', 'collections-search-input'),
     'extra-jorge-tasas.total': collectionsClient(
       '10928374',
@@ -359,29 +395,7 @@ export function buildDemoAutomation(steps: readonly DemoStep[]): Readonly<Record
       'collections-imputation-card',
     ),
 
-    // Extra 3: Bloqueo POS por línea y mora
-    'extra-bloqueo-linea.abrir': open('/store/pos', 'pos-client-select'),
-    'extra-bloqueo-linea.carlos': [
-      ...posClient('extra-bloqueo-linea', 'carlos'),
-      waitFor('pos-client-available'),
-    ],
-    'extra-bloqueo-linea.exceso': [
-      ...posProduct('extra-bloqueo-linea', 'exceso'),
-      fill(
-        'pos-cart-qty-input-ELE-003',
-        fieldValue('extra-bloqueo-linea', 'exceso', 'Cantidad (fila del carrito)'),
-        'Cantidad (fila del carrito)',
-        true,
-      ),
-      waitFor('pos-validation-rejected'),
-      scrollTo('pos-submit-btn'),
-    ],
-    'extra-bloqueo-linea.jorge': [
-      ...posClient('extra-bloqueo-linea', 'jorge'),
-      waitFor('pos-client-blocked-alert'),
-    ],
-
-    // Extra 4: Modo sin conexión
+    // Extra 2: Modo sin conexión
     'extra-sin-conexion.abrir': open('/store/pos', 'pos-client-select'),
     'extra-sin-conexion.cliente': posClient('extra-sin-conexion', 'cliente'),
     'extra-sin-conexion.encolar': [

@@ -114,7 +114,7 @@ const DAYS_1_TO_30 = Array.from({ length: 30 }, (_, index) => index + 1);
                   }
                 </select>
                 <p class="text-xs text-muted mt-1 tabular-nums" data-testid="simulator-condition-summary">
-                  TEA {{ formatRate(effectiveCompTea(), 2) }} · corte día {{ padDay(activeCutoffDay()) }}
+                  TEA {{ formatRate(effectiveCompTea(), selectedClientId() === 'CUSTOM' ? 7 : 2) }} · corte día {{ padDay(activeCutoffDay()) }}
                   · pago día {{ padDay(activePaymentDay()) }}.
                 </p>
               </div>

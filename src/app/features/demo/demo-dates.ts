@@ -148,8 +148,12 @@ export function buildDemoDateContext(operationalDate?: string | null): DemoDateC
   const mariaNextDueIso = shiftIsoDate(todayIso, 25);
   const elenaPurchaseIso = shiftIsoDate(todayIso, -9);
   const elenaNormalDueIso = shiftIsoDate(todayIso, 25);
-  const luisCutoffIso = shiftIsoDate(todayIso, -2);
-  const luisDueIso = shiftIsoDate(todayIso, 10);
+  let luisCutoffIso = shiftIsoDate(todayIso, -2);
+  // ExpoBaselineRebaser uses cycle days in the range 1 to 28.
+  while (Number(luisCutoffIso.slice(-2)) > 28 || Number(shiftIsoDate(luisCutoffIso, 10).slice(-2)) > 28) {
+    luisCutoffIso = shiftIsoDate(luisCutoffIso, -1);
+  }
+  const luisDueIso = shiftIsoDate(luisCutoffIso, 10);
   const jorgeDueIso = shiftIsoDate(todayIso, -66);
 
   return {

@@ -88,6 +88,8 @@ export interface DemoStep {
   readonly login?: DemoLogin;
   /** What to say when the step starts (DECIR), formatted with `\n` bullets for calm reading. */
   readonly say: string;
+  /** Values and screen cues for calculator verification. */
+  readonly profCheck?: readonly string[];
   /** Beats of the step, in order. */
   readonly actions: readonly DemoAction[];
   /** Key figures of the whole step (MOSTRAR). */
@@ -110,9 +112,9 @@ export interface DemoStep {
   readonly voucherImage?: string;
   /** Label describing the prepared voucher, e.g. "Voucher Yape · S/ 143.19 · OP-778219". */
   readonly voucherLabel?: string;
-  /** True for optional Q&A / negative validation steps separated from the 10-min main track. */
+  /** True for optional Q&A / negative validation steps separated from the 20-min main track. */
   readonly extraOnly?: boolean;
-  /** Target pacing window in the 10-minute defense, e.g. "00:00 - 00:35". */
+  /** Target pacing window in the 20-minute defense, e.g. "00:00 - 00:35". */
   readonly targetTimeRange?: string;
   /** Key financial/legal concept chips shown under the spoken script for 1-click inline explanation. */
   readonly terms?: readonly string[];

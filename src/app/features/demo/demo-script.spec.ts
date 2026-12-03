@@ -3,7 +3,7 @@
  * and glossary so edits cannot break the console or the driver.
  */
 import { DEMO_AUTOMATION } from './demo-automation';
-import { BCRP_WINDOW_LABEL } from './demo-dates';
+import { BCRP_WINDOW_LABEL, buildDemoDateContext } from './demo-dates';
 import { buildDemoGlossary, DEMO_GLOSSARY, resolveGlossaryTerm } from './demo-glossary';
 import { buildDemoScript, DEMO_SCRIPT } from './demo-script';
 import { DemoWindow } from './demo-script.model';
@@ -32,33 +32,59 @@ describe('DEMO_SCRIPT integrity', () => {
     ids.forEach((id) => expect(KEBAB_CASE.test(id)).withContext(`id "${id}"`).toBeTrue());
   });
 
-  it('should have 12 main steps totaling 10.0 minutes plus preparation and 4 extra steps', () => {
+  it('should have 16 contiguous steps covering 20:00 plus preparation and 3 extra steps', () => {
     const prep = DEMO_SCRIPT.filter((s) => s.window === 'preparacion');
     const main = DEMO_SCRIPT.filter((s) => s.window !== 'preparacion' && !s.extraOnly);
     const extra = DEMO_SCRIPT.filter((s) => !!s.extraOnly);
     expect(prep.length).toBe(1);
-    expect(main.length).toBe(12);
-    expect(extra.length).toBe(4);
-    const totalMinutes = main.reduce((sum, s) => sum + s.minutes, 0);
-    expect(totalMinutes).toBeCloseTo(10.0, 2);
+    expect(main.length).toBe(16);
+    expect(extra.length).toBe(3);
+    expect(main.reduce((sum, s) => sum + s.minutes, 0)).toBe(20);
+    let previousEnd = '00:00';
+    for (const [index, step] of main.entries()) {
+      const [start, end] = step.targetTimeRange?.split(' - ') ?? [];
+      expect(start).withContext(step.id).toBe(previousEnd);
+      expect(end > start).withContext(step.id).toBeTrue();
+      expect(step.guideImage).toBe('/assets/demo/steps/paso-' + String(index + 1).padStart(2, '0') + '.png');
+      previousEnd = end;
+    }
+    expect(previousEnd).toBe('20:00');
   });
 
   it('should rebase script dates dynamically while keeping the BCRP window accurate', () => {
     const rebased = buildDemoScript('2027-01-15');
     const paso01 = rebased.find((s) => s.id === 'paso-01')!;
     const paso02 = rebased.find((s) => s.id === 'paso-02')!;
-    const paso06 = rebased.find((s) => s.id === 'paso-06')!;
-    const paso10 = rebased.find((s) => s.id === 'paso-10')!;
-    const paso12 = rebased.find((s) => s.id === 'paso-12')!;
+    const paso09 = rebased.find((s) => s.id === 'paso-09')!;
+    const paso13 = rebased.find((s) => s.id === 'paso-13')!;
+    const paso15 = rebased.find((s) => s.id === 'paso-15')!;
 
     expect(paso01.say).toContain('15 de enero');
     expect(paso02.say).toContain('10 de enero');
-    expect(paso06.actions.find((a) => a.id === 'ciclo-luis')?.fields?.[0].value).toBe('13/01/2027');
-    expect(paso06.actions.find((a) => a.id === 'ciclo-maria')?.fields?.[0].value).toBe('30/12/2026');
-    expect(paso06.say).toContain('25 de enero');
-    expect(paso10.say).toContain('6 de enero');
-    expect(paso10.say).toContain('9 de febrero');
-    expect(paso12.say).toContain(BCRP_WINDOW_LABEL);
+    expect(paso09.actions.find((a) => a.id === 'ciclo-luis')?.fields?.[0].value).toBe('13/01/2027');
+    expect(paso09.actions.find((a) => a.id === 'ciclo-maria')?.fields?.[0].value).toBe('30/12/2026');
+    expect(paso09.say).toContain('23 de enero');
+    expect(paso13.say).toContain('6 de enero');
+    expect(paso15.say).toContain(BCRP_WINDOW_LABEL);
+  });
+
+  it('matches the backend Luis cycle rule across month boundaries', () => {
+    for (const [today, cutoff, due] of [
+      ['2026-12-02', '28/11/2026', '08/12/2026'],
+      ['2026-12-03', '01/12/2026', '11/12/2026'],
+      ['2027-02-01', '28/01/2027', '07/02/2027'],
+      ['2027-02-20', '18/02/2027', '28/02/2027'],
+      ['2027-02-28', '26/02/2027', '08/03/2027'],
+      ['2028-03-02', '28/02/2028', '09/03/2028'],
+      ['2026-08-01', '28/07/2026', '07/08/2026'],
+      ['2026-10-31', '28/10/2026', '07/11/2026'],
+      ['2026-12-30', '28/12/2026', '07/01/2027'],
+      ['2026-12-31', '28/12/2026', '07/01/2027'],
+    ]) {
+      const values = buildDemoDateContext(today);
+      expect(values.luisCutoffFull).withContext(today).toBe(cutoff);
+      expect(values.luisDueFull).withContext(today).toBe(due);
+    }
   });
 
   DEMO_SCRIPT.forEach((step, index) => {
@@ -173,15 +199,18 @@ describe('DEMO_AUTOMATION integrity', () => {
         }
         const route = navigation[0].url.split('?')[0];
         expect(route === previousRoute).withContext(`${key} revisits ${route}`).toBeFalse();
-        expect(ops.map((op) => op.op)).withContext(key).toEqual(['navigate', 'waitFor']);
-        expect(action.fields ?? []).withContext(key).toEqual([]);
+        expect(ops[0]?.op).withContext(key).toBe('navigate');
+        if (key !== 'paso-01.credenciales') {
+          expect(ops.slice(1).every((op) => op.op === 'waitFor')).withContext(key).toBeTrue();
+          expect(action.fields ?? []).withContext(key).toEqual([]);
+        }
         previousRoute = route;
       }
     }
   });
 
   it('should continue on the existing screen at in-place step boundaries', () => {
-    const continuations = ['paso-10.elena', 'paso-12.login'];
+    const continuations = ['paso-13.elena', 'paso-15.login'];
     for (const key of continuations) {
       expect((DEMO_AUTOMATION[key] ?? []).some((op) => op.op === 'navigate')).withContext(key).toBeFalse();
     }
@@ -227,7 +256,7 @@ describe('DEMO_AUTOMATION integrity', () => {
   });
 
   it('should keep Recordar sesión unchecked in every login automation', () => {
-    ['paso-01.credenciales', 'paso-08.credenciales', 'paso-12.login'].forEach((key) => {
+    ['paso-01.credenciales', 'paso-11.credenciales', 'paso-15.login'].forEach((key) => {
       const ops = DEMO_AUTOMATION[key];
       expect(ops).withContext(key).toBeDefined();
       expect(ops.some((o) => o.op === 'check' && o.testid === 'login-remember-checkbox' && !o.checked))
@@ -237,7 +266,7 @@ describe('DEMO_AUTOMATION integrity', () => {
   });
 
   it('should verify that both credentials survive every login action', () => {
-    for (const key of ['paso-01.credenciales', 'paso-08.credenciales', 'paso-12.login']) {
+    for (const key of ['paso-01.credenciales', 'paso-11.credenciales', 'paso-15.login']) {
       const verifiedFields = DEMO_AUTOMATION[key].flatMap((op) =>
         op.op === 'fill' && op.verify ? [op.testid] : [],
       );

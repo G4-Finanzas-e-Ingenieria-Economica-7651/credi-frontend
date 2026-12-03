@@ -12,6 +12,7 @@
     --credi-slate: #4B5563;
     --credi-muted: #6B7280;
     --credi-border: #E5E7EB;
+    --credi-control-border: #6B7280;
     --credi-emerald: #116A4B;
     --credi-emerald-hover: #0D533A;
     --credi-emerald-soft: #ECFDF5;
@@ -57,7 +58,19 @@
     overflow-wrap: anywhere;
   }
 
+  button:not(:disabled),
+  select:not(:disabled),
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+
+  :disabled {
+    cursor: not-allowed;
+  }
+
   button:focus-visible,
+  summary:focus-visible,
   a:focus-visible,
   input:focus-visible,
   select:focus-visible,
@@ -119,17 +132,17 @@
     line-height: 1.4;
     color: #111827;
     background-color: #FFFFFF;
-    border: 1px solid #D1D5DB;
+    border: 1px solid var(--credi-control-border);
     border-radius: 10px;
     transition: border-color 150ms ease, box-shadow 150ms ease;
   }
 
   .credi-input::placeholder {
-    color: #9CA3AF;
+    color: var(--credi-muted);
+    opacity: 1;
   }
 
   .credi-input:focus {
-    outline: none;
     border-color: #116A4B;
     box-shadow: 0 0 0 3px rgba(17, 106, 75, 0.14);
   }
@@ -165,7 +178,7 @@
     min-height: 44px;
     padding: 0 0.875rem;
     background-color: #FFFFFF;
-    border: 1px solid #D1D5DB;
+    border: 1px solid var(--credi-control-border);
     border-radius: 10px;
     transition: border-color 150ms ease, box-shadow 150ms ease;
   }
@@ -193,11 +206,8 @@
   }
 
   .credi-input-group-control::placeholder {
-    color: #9CA3AF;
-  }
-
-  .credi-input-group-control:focus {
-    outline: none;
+    color: var(--credi-muted);
+    opacity: 1;
   }
 
   .credi-input-group-control:focus-visible {
@@ -282,7 +292,7 @@
     font-weight: 600;
     color: #111827;
     background-color: #FFFFFF;
-    border: 1px solid #D1D5DB;
+    border: 1px solid var(--credi-control-border);
     border-radius: 10px;
     cursor: pointer;
     transition: background-color 150ms ease, border-color 150ms ease;
@@ -290,11 +300,11 @@
 
   .credi-btn-secondary:hover:not(:disabled) {
     background-color: #F9FAFB;
-    border-color: #9CA3AF;
+    border-color: var(--credi-control-border);
   }
 
   .credi-btn-secondary:active:not(:disabled) {
-    background-color: #F3F4F6;
+    background-color: var(--credi-paper);
     border-color: #6B7280;
   }
 
@@ -460,7 +470,15 @@
   }
 }
 
+.demo-console button.border-border:not(:disabled) {
+  border-color: var(--credi-control-border);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .demo-console [data-testid="demo-progress"] {
+    transition: none !important;
+  }
+
   *,
   *::before,
   *::after {

@@ -50,18 +50,18 @@ export const DEMO_GLOSSARY_TERMS = new InjectionToken<readonly DemoTerm[]>('DEMO
 });
 
 /** localStorage key remembering the current step index. */
-export const DEMO_STEP_STORAGE_KEY = 'credi_demo_step';
+export const DEMO_STEP_STORAGE_KEY = 'credi_demo_step_v2';
 
 /** localStorage key remembering the current action index inside the step. */
-export const DEMO_ACTION_STORAGE_KEY = 'credi_demo_action';
+export const DEMO_ACTION_STORAGE_KEY = 'credi_demo_action_v2';
 
 /** Interval between health pings that keep the backend instance awake. */
 export const DEMO_HEALTH_INTERVAL_MS = 30_000;
 
-/** Total target duration of the live defense in seconds (10:00). */
-const TARGET_DEMO_SECONDS = 600;
-const TIMER_AMBER_AT_SECONDS = 510; // 08:30
-const TIMER_RED_AT_SECONDS = 585; // 09:45
+/** Total target duration of the live defense in seconds (20:00). */
+const TARGET_DEMO_SECONDS = 1200;
+const TIMER_AMBER_AT_SECONDS = 1020; // 17:00
+const TIMER_RED_AT_SECONDS = 1170; // 19:30
 
 type ServerState = 'ready' | 'waking' | 'offline';
 type KeyState = 'none' | 'checking' | 'valid' | 'invalid' | 'disabled' | 'throttled' | 'error';
@@ -145,7 +145,7 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
   selector: 'app-demo-console-page',
   standalone: true,
   template: `
-    <div class="h-dvh flex flex-col bg-paper text-ink print:h-auto print:block print:bg-white">
+    <div class="demo-console min-h-dvh flex flex-col bg-paper text-ink print:h-auto print:block print:bg-white">
       <header
         class="shrink-0 bg-white border-b border-border px-3 py-1.5 print:hidden"
         data-testid="demo-header"
@@ -167,7 +167,7 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
               class="min-h-[36px] px-2.5 rounded-[8px] text-xs font-bold transition-colors"
               [class]="activeTab() === 'main' && view() === 'paso' ? 'bg-emerald text-white' : 'text-slate hover:text-ink'"
             >
-              Expo 10 min
+              Expo 20 min
             </button>
             <button
               type="button"
@@ -235,14 +235,19 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
               data-testid="demo-timer"
               class="min-h-[36px] min-w-[44px] px-2.5 rounded-[10px] border text-xs font-mono font-bold tabular-nums"
               [class]="timerClass()"
-              title="Reloj de exposición (meta 10:00). Toca para reiniciar."
-              [attr.aria-label]="'Tiempo transcurrido ' + elapsedLabel() + '. Tocar para reiniciar.'"
+              title="Reloj de exposición (meta 20:00). Toca para reiniciar."
+              [attr.aria-label]="'Tiempo transcurrido ' + elapsedLabel() + '. Pulsa para reiniciar.'"
             >
               {{ elapsedLabel() }}
             </button>
+            <span data-testid="demo-timer-pace" aria-live="polite" class="text-xs font-semibold text-ink">
+              {{ timerPace() }}
+            </span>
 
             <button
               type="button"
+              #listTrigger
+              aria-controls="demo-step-drawer"
               (click)="toggleList()"
               [attr.aria-expanded]="listOpen()"
               data-testid="demo-list-btn"
@@ -296,7 +301,7 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
         }
       </header>
 
-      <main class="flex-1 min-h-0 overflow-y-auto print:overflow-visible">
+      <main class="flex-1 min-w-0">
         @if (view() === 'paso') {
           @if (activeTab() === 'glossary') {
             <section
@@ -381,7 +386,7 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
                         data-testid="demo-visible-tab"
                         >{{ visibleTabText() }}</span
                       >
-                      @if (s.route && activeWindow !== 'preparacion') {
+                      @if (actionRoute() && activeWindow !== 'preparacion') {
                         <button
                           type="button"
                           (click)="openViewInTab()"
@@ -398,11 +403,11 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
                     <h2 class="text-2xl font-extrabold leading-tight" data-testid="demo-step-title">
                       {{ s.title }}
                     </h2>
-                    @if (s.route) {
+                    @if (actionRoute(); as route) {
                       <code
                         class="text-xs font-mono bg-slate-100 rounded px-2 py-0.5 text-slate"
                         data-testid="demo-step-route"
-                        >{{ s.route }}</code
+                        >{{ route }}</code
                       >
                     }
                   </div>
@@ -430,14 +435,14 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
                           <button
                             type="button"
                             (click)="openGuideModal()"
-                            class="w-full block text-left rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald"
+                            class="w-full block text-left rounded-lg"
                           >
                             @if (!isImageFailed(guideImg)) {
                               <img
                                 [src]="guideImg"
                                 [alt]="activeGuideCaption() ?? s.title"
                                 (error)="markImageFailed(guideImg)"
-                                class="w-full h-auto max-h-[58vh] object-contain rounded-lg border border-slate-200 bg-slate-50"
+                                class="w-full h-auto object-contain rounded-lg border border-slate-200 bg-slate-50"
                                 data-testid="demo-guide-thumb"
                               />
                             } @else {
@@ -517,7 +522,7 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
                       }
 
                       <section class="rounded-xl border border-border bg-white p-3 space-y-2" aria-labelledby="demo-hacer">
-                        <h3 id="demo-hacer" class="text-xs font-extrabold uppercase tracking-wider text-emerald">
+                        <h3 id="demo-hacer" class="text-xs font-extrabold text-emerald">
                           Acción en pantalla
                         </h3>
                         <ol class="space-y-1.5" data-testid="demo-actions">
@@ -624,8 +629,8 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
                     <!-- Right: single unified spoken script + clickable term chips + key figures + Q&A -->
                     <section class="space-y-3 min-w-0" aria-label="Qué decir y mostrar">
                       <div class="rounded-xl border border-emerald/25 bg-emerald-soft/25 p-4 space-y-3">
-                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald">
-                          DI ESTO EN VOZ ALTA
+                        <h3 class="text-xs font-extrabold text-emerald">
+                          Guion hablado
                         </h3>
                         <blockquote
                           class="border-l-4 border-emerald pl-3.5 text-lg xl:text-xl font-medium leading-relaxed text-ink whitespace-pre-line"
@@ -650,7 +655,7 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
                                   [class]="
                                     activeTermChip() === item.chip
                                       ? 'border-emerald bg-emerald text-white'
-                                      : 'border-emerald/40 bg-white text-emerald hover:bg-emerald-soft'
+                                      : 'border-border bg-white text-emerald hover:bg-emerald-soft'
                                   "
                                 >
                                   {{ item.chip }}
@@ -684,6 +689,17 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
                           </div>
                         }
                       </div>
+
+                      @if (s.profCheck?.length) {
+                          <section class="rounded-xl border border-border bg-white p-3" data-testid="demo-prof-check">
+                            <h4 class="text-sm font-bold text-ink">Datos para la calculadora del profesor</h4>
+                            <ul class="mt-1 list-disc pl-5 text-sm text-slate">
+                              @for (item of s.profCheck; track item) {
+                                <li>{{ item }}</li>
+                              }
+                            </ul>
+                          </section>
+                        }
 
                       <div
                         class="rounded-xl border border-border bg-white p-4 space-y-1.5"
@@ -763,9 +779,20 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
                       <code class="font-mono">{{ lg.password }}</code>
                     </p>
                   }
-                  <p class="mt-1 text-xs font-extrabold text-emerald">DI ESTO EN VOZ ALTA</p>
+                  <p class="mt-1 text-xs font-extrabold text-emerald">Guion hablado</p>
                   <p class="whitespace-pre-line">“{{ s.say }}”</p>
-                  <p class="mt-1 text-xs font-extrabold text-emerald">ACCIÓN EN PANTALLA</p>
+                  @if (s.profCheck?.length) {
+                          <section class="rounded-xl border border-border bg-white p-3" data-testid="demo-prof-check">
+                            <h4 class="text-sm font-bold text-ink">Datos para la calculadora del profesor</h4>
+                            <ul class="mt-1 list-disc pl-5 text-sm text-slate">
+                              @for (item of s.profCheck; track item) {
+                                <li>{{ item }}</li>
+                              }
+                            </ul>
+                          </section>
+                        }
+
+                  <p class="mt-1 text-xs font-extrabold text-emerald">Acción en pantalla</p>
                   <ol class="list-decimal pl-5 space-y-1">
                     @for (a of s.actions; track a.id) {
                       <li>
@@ -815,8 +842,16 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
       </main>
 
       <!-- Hidden-by-default step drawer overlay (works identically on desktop and mobile) -->
-      @if (listOpen()) {
-        <div class="fixed inset-0 z-40 flex print:hidden" data-testid="demo-list-backdrop">
+      <dialog
+        #stepListDialog
+        id="demo-step-drawer"
+        aria-label="Lista de pasos"
+        class="fixed inset-0 m-0 h-dvh w-full max-h-none max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-transparent open:flex print:hidden"
+        (cancel)="$event.preventDefault(); closeList()"
+        (close)="listOpen.set(false)"
+        data-testid="demo-list-backdrop"
+      >
+        @if (listOpen()) {
           <aside
             class="w-80 max-w-[90vw] h-full flex flex-col bg-white border-r border-border shadow-xl min-h-0"
             aria-label="Lista de pasos"
@@ -831,7 +866,8 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
               </span>
               <button
                 type="button"
-                (click)="listOpen.set(false)"
+                (click)="closeList()"
+                data-dialog-autofocus
                 data-testid="demo-list-close"
                 class="min-h-[36px] px-3 rounded-[10px] text-xs font-semibold border border-border hover:bg-slate-100"
               >
@@ -845,7 +881,7 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
                 data-testid="demo-progress"
               ></div>
             </div>
-            <ol class="flex-1 min-h-0 overflow-y-auto">
+            <ol class="flex-1 min-h-0 overflow-y-auto px-1 pb-1">
               @for (group of groups(); track group.items[0].globalIndex) {
                 <li>
                   <p class="sticky top-0 bg-slate-50 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-slate border-b border-border">
@@ -896,11 +932,12 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
           <button
             type="button"
             class="flex-1 bg-black/30"
-            (click)="listOpen.set(false)"
+            (click)="closeList()"
             aria-label="Cerrar lista de pasos"
+            tabindex="-1"
           ></button>
-        </div>
-      }
+        }
+      </dialog>
 
       @if (view() === 'paso' && activeTab() !== 'glossary') {
         <nav
@@ -977,6 +1014,9 @@ const AUTOFILL_CLASSES: Record<AutofillKind, string> = {
               }
               <p class="text-sm font-bold tabular-nums" data-testid="demo-system-clock" title="Fecha operativa en Lima">
                 <span data-testid="demo-system-date">{{ formatDate(operationalDate()) }}</span>
+                @if (fixedClock() !== null) {
+                  <span data-testid="demo-clock-mode"> · {{ fixedClock() ? 'Reloj fijo' : 'Reloj real de Lima' }}</span>
+                }
                 @if (status(); as st) {
                   @if (formatTime(st.systemDateTime); as time) {
                     <span class="text-slate" data-testid="demo-system-time"> · {{ time }}</span>
@@ -1215,12 +1255,15 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   private readonly injectedGlossary = inject(DEMO_GLOSSARY_TERMS);
   private readonly injectedSteps = inject(DEMO_STEPS);
 
+  private readonly stepListDialog = viewChild<ElementRef<HTMLDialogElement>>('stepListDialog');
+  private readonly listTrigger = viewChild<ElementRef<HTMLButtonElement>>('listTrigger');
   private readonly confirmDialog = viewChild<ElementRef<HTMLDialogElement>>('confirmDialog');
   private readonly keyDialog = viewChild<ElementRef<HTMLDialogElement>>('keyDialog');
   private readonly guideDialog = viewChild<ElementRef<HTMLDialogElement>>('guideDialog');
   private readonly voucherDialog = viewChild<ElementRef<HTMLDialogElement>>('voucherDialog');
 
   private readonly healthOperationalDate = signal<string | null>(null);
+  protected readonly fixedClock = signal<boolean | null>(null);
   protected readonly status = signal<DemoStatus | null>(null);
   protected readonly operationalDate = computed(() =>
     normalizeOperationalIsoDate(this.status()?.systemDate ?? this.healthOperationalDate() ?? getLimaTodayIso()),
@@ -1397,6 +1440,16 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     const action = this.action();
     return step && action ? `${step.id}.${action.id}` : null;
   });
+  protected readonly actionRoute = computed(() => {
+    const key = this.automationKey();
+    const navigation = key ? this.automation()[key]?.find((op) => op.op === 'navigate') : null;
+    if (navigation?.op === 'navigate') {
+      return navigation.url;
+    }
+    const step = this.step();
+    return step?.window === this.actionWindow() ? step?.route : undefined;
+  });
+
   protected readonly hasAutomation = computed(() => {
     const key = this.automationKey();
     return key !== null && this.actionWindow() !== 'preparacion' && this.automation()[key] !== undefined;
@@ -1483,9 +1536,16 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     const targetMin = Math.floor(TARGET_DEMO_SECONDS / 60);
     return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')} / ${String(targetMin).padStart(2, '0')}:00`;
   });
+  protected readonly timerPace = computed(() => {
+    const seconds = this.elapsedSeconds();
+    if (seconds >= TIMER_RED_AT_SECONDS) {
+      return 'Cierre';
+    }
+    return seconds >= TIMER_AMBER_AT_SECONDS ? 'Recta final' : 'En ritmo';
+  });
   protected readonly timerClass = computed(() => {
     const s = this.elapsedSeconds();
-    if (s > TIMER_RED_AT_SECONDS) {
+    if (s >= TIMER_RED_AT_SECONDS) {
       return 'border-red-300 bg-red-100 text-red-900';
     }
     if (s >= TIMER_AMBER_AT_SECONDS) {
@@ -1581,13 +1641,14 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     );
   });
 
-  private startedAt = Date.now();
+  private startedAt: number | null = null;
   private tickTimer: ReturnType<typeof setInterval> | null = null;
   private healthTimer: ReturnType<typeof setInterval> | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private healthInFlight = false;
 
   constructor() {
+    effect(() => syncNativeDialogOpen(this.stepListDialog()?.nativeElement, this.listOpen()));
     effect(() =>
       syncNativeDialogOpen(this.confirmDialog()?.nativeElement, this.confirmRequest() !== null),
     );
@@ -1600,10 +1661,12 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     this.remote.start();
     this.pingHealth();
     this.healthTimer = setInterval(() => this.pingHealth(), DEMO_HEALTH_INTERVAL_MS);
-    this.tickTimer = setInterval(
-      () => this.elapsedSeconds.set(Math.floor((Date.now() - this.startedAt) / 1000)),
-      1000,
-    );
+    this.resetTimer();
+    this.tickTimer = setInterval(() => {
+      if (this.startedAt !== null) {
+        this.elapsedSeconds.set(Math.floor((Date.now() - this.startedAt) / 1000));
+      }
+    }, 1000);
     if (this.api.key()) {
       this.validateKey();
     }
@@ -1643,7 +1706,16 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   }
 
   protected toggleList(): void {
-    this.listOpen.update((open) => !open);
+    this.listOpen.set(true);
+  }
+
+  protected closeList(): void {
+    if (!this.listOpen()) {
+      return;
+    }
+    this.listOpen.set(false);
+    syncNativeDialogOpen(this.stepListDialog()?.nativeElement, false);
+    this.listTrigger()?.nativeElement.focus();
   }
 
   protected toggleTermChip(chip: string): void {
@@ -1713,17 +1785,17 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     if (clamped > current && this.hasValidKey()) {
       this.saveCheckpoint(clamped);
     }
-    this.listOpen.set(false);
+    this.closeList();
   }
 
   /** Explicitly navigates the visible app tab to the current step's route. */
   openViewInTab(): void {
-    const s = this.step();
+    const route = this.actionRoute();
     const win = this.actionWindow();
-    if (!s?.route || !win || win === 'preparacion') {
+    if (!route || !win || win === 'preparacion') {
       return;
     }
-    this.remote.run(`${s.id}.open-view`, win, [{ op: 'navigate', url: s.route }]);
+    this.remote.run(`${this.step()?.id}.open-view`, win, [{ op: 'navigate', url: route }]);
   }
 
   /** Explicitly runs the backup autofill for the current action. */
@@ -1742,7 +1814,11 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
       return;
     }
     if (event.key === 'Escape') {
-      this.listOpen.set(false);
+      if (this.listOpen()) {
+        event.preventDefault();
+        this.closeList();
+        return;
+      }
       this.guideDialogOpen.set(false);
       this.modalVoucher.set(null);
       return;
@@ -1808,6 +1884,13 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
     }
     this.index.set(stepIndex);
     this.actionIndex.set(actionIndex);
+    if (this.step()?.window === 'preparacion') {
+      this.resetTimer();
+    } else if (this.track() === 'extra') {
+      this.startedAt = null;
+    } else if (this.startedAt === null) {
+      this.resetTimer();
+    }
     try {
       localStorage.setItem(DEMO_STEP_STORAGE_KEY, String(stepIndex));
       localStorage.setItem(DEMO_ACTION_STORAGE_KEY, String(actionIndex));
@@ -1911,7 +1994,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
   }
 
   protected resetTimer(): void {
-    this.startedAt = Date.now();
+    this.startedAt = this.track() === 'main' && this.step()?.window !== 'preparacion' ? Date.now() : null;
     this.elapsedSeconds.set(0);
   }
 
@@ -1977,7 +2060,9 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
       next: (payload) => {
         this.healthInFlight = false;
         this.serverState.set('ready');
-        const opDate = (payload as { operationalDate?: string } | null)?.operationalDate;
+        const health = payload as { operationalDate?: string; fixedClock?: boolean } | null;
+        const opDate = health?.operationalDate;
+        this.fixedClock.set(health?.fixedClock ?? null);
         if (opDate && /^\d{4}-\d{2}-\d{2}/.test(opDate)) {
           this.healthOperationalDate.set(opDate.slice(0, 10));
         }
@@ -2219,6 +2304,7 @@ export class DemoConsolePageComponent implements OnInit, OnDestroy {
         } else {
           this.setPointer(this.index(), 0);
         }
+        this.resetTimer();
       },
       error: (err: unknown) => this.failRestore(err),
     });

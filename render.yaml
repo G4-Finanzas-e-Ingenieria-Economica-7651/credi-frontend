@@ -2,6 +2,7 @@ services:
   - type: web
     name: credi-frontend
     runtime: static
+    branch: develop
     buildCommand: npm ci && npm run build
     staticPublishPath: dist/credi-frontend/browser
     routes:
